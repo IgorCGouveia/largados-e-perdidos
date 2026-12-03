@@ -219,9 +219,9 @@
       const ints = st.interesses[sel.id] || [];
       const hoje = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
       const tipo = LP.gui.destTipo || (ints.length ? 'reaproveitamento' : 'doacao');
-      const destPadrao = tipo === 'doacao' ? 'Centro Espírita (doação)' : tipo === 'reaproveitamento' && ints.length ? ints[0].nome + ' · ' + ints[0].matricula : '';
+      const destPadrao = tipo === 'reaproveitamento' && ints.length ? ints[0].nome + ' · ' + ints[0].matricula : '';
       form = '<form class="card card-pad form" data-form="destinacao" data-id="' + sel.id + '" novalidate>' +
-        '<div class="sel-head">' + LP.thumb(sel, 'md') + '<div><span class="eyebrow">' + sel.id + '</span><h2>' + E(sel.nome) + '</h2>' +
+        '<div class="sel-head">' + LP.thumb(sel, 'md', { zoomable: true }) + '<div><span class="eyebrow">' + sel.id + '</span><h2>' + E(sel.nome) + '</h2>' +
         '<p class="muted">' + E(sel.descricao) + '</p></div></div>' +
         '<fieldset class="field"><legend>Destino <em>*</em></legend><div class="dest-grid">' +
         Object.keys(LP.DESTINOS).map(function (k) {
@@ -232,9 +232,12 @@
         (ints.length && tipo === 'reaproveitamento' ? '<div class="tip">' + I('heart', 18) + '<p><b>' + ints.length + (ints.length === 1 ? ' pessoa demonstrou' : ' pessoas demonstraram') + ' interesse</b> pelo app: ' +
           ints.map(function (x) { return E(x.nome); }).join(', ') + '.</p></div>' : '') +
         '<div class="grid-2">' +
-        (tipo !== 'descarte' ? '<label class="field"><span>' + (tipo === 'doacao' ? 'Instituição' : 'Quem recebe') + ' <em>*</em></span><input name="destinatario" list="destinatarios" value="' + E(destPadrao) + '" required>' +
-          '<datalist id="destinatarios">' + st.config.destinatarios.map(function (d) { return '<option value="' + E(d) + '">'; }).join('') +
-          ints.map(function (x) { return '<option value="' + E(x.nome + ' · ' + x.matricula) + '">'; }).join('') + '</datalist></label>' : '') +
+        (tipo !== 'descarte' ? '<label class="field"><span>' + (tipo === 'doacao' ? 'Instituição' : 'Quem recebe') + ' <em>*</em></span><input name="destinatario"' +
+          (tipo === 'reaproveitamento' && ints.length ? ' list="destinatarios"' : '') +
+          ' placeholder="' + (tipo === 'doacao' ? 'Nome da instituição' : 'Nome e matrícula') + '" value="' + E(destPadrao) + '" required>' +
+          (tipo === 'reaproveitamento' && ints.length ? '<datalist id="destinatarios">' +
+            ints.map(function (x) { return '<option value="' + E(x.nome + ' · ' + x.matricula) + '">'; }).join('') + '</datalist>' : '') +
+          '</label>' : '') +
         '<label class="field"><span>Data <em>*</em></span><input type="date" name="data" value="' + hoje + '" max="' + hoje + '" required></label>' +
         '</div>' +
         '<label class="field"><span>Justificativa <em>*</em></span><textarea name="justificativa" rows="3" placeholder="' +

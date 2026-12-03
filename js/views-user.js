@@ -11,7 +11,7 @@
     return '<span class="chip ' + s.cls + '">' + s.nome + '</span>';
   };
 
-  LP.thumb = function (item, size) {
+  LP.thumb = function (item, size, opts) {
     const c = LP.categoria(item.categoria);
     const cls = 'thumb thumb-' + (size || 'md');
     if (item.sensivel) {
@@ -19,18 +19,26 @@
         (size === 'lg' ? '<span>Foto não divulgada<br><small>item de alto valor ou com dados pessoais</small></span>' : '') + '</div>';
     }
     if (item.foto) {
-      return '<div class="' + cls + '"><img src="' + item.foto + '" alt="Foto: ' + E(item.nome) + '"></div>';
+      if (size === 'lg' || (opts && opts.zoomable)) {
+        return '<button type="button" class="' + cls + ' thumb-zoomable" data-action="abrir-foto" data-src="' + E(item.foto) + '" data-title="' + E(item.nome) + '" aria-label="Ampliar foto: ' + E(item.nome) + '">' +
+          '<img src="' + E(item.foto) + '" alt="Foto: ' + E(item.nome) + '">' +
+          '<span class="thumb-zoom-hint" aria-hidden="true">' + I('zoomIn', size === 'lg' ? 16 : 14) + (size === 'lg' ? '<span>Ampliar</span>' : '') + '</span>' +
+          '</button>';
+      }
+      return '<div class="' + cls + '"><img src="' + E(item.foto) + '" alt="Foto: ' + E(item.nome) + '"></div>';
     }
     return '<div class="' + cls + '" style="--tile:' + c.cor + ';--ink-tile:' + c.tinta + '">' + I('cat_' + c.id, size === 'lg' ? 64 : size === 'sm' ? 22 : 30) + '</div>';
   };
 
   function header(title, opts) {
     opts = opts || {};
+    const s = LP.store.state.sessao;
     return '<header class="m-header' + (opts.dark ? ' m-header-dark' : '') + '">' +
       (opts.back ? '<a class="icon-btn" href="' + opts.back + '" aria-label="Voltar">' + I('back', 22) + '</a>' : '<a href="#/catalogo" class="m-logo-link" aria-label="Início"><img class="m-logo" src="assets/mascote.webp" alt="" width="34" height="34"></a>') +
       '<div class="m-title"><h1>' + title + '</h1>' + (opts.sub ? '<p>' + opts.sub + '</p>' : '') + '</div>' +
       (opts.right || '') +
-      (LP.store.state.sessao && LP.store.state.sessao.perfil === 'gestor' ? '<a class="btn btn-lime btn-sm" href="#/secretaria/solicitacoes">' + I('shield', 16) + 'Secretaria</a>' : '') +
+      (s && s.perfil === 'gestor' ? '<a class="btn btn-lime btn-sm" href="#/secretaria/solicitacoes">' + I('shield', 16) + 'Secretaria</a>' : '') +
+      (s && s.perfil === 'usuario' ? '<button type="button" class="btn btn-lime btn-sm btn-header-logout" data-action="sair" aria-label="Sair da conta" title="Sair">' + I('logout', 16) + '<span class="btn-header-label">Sair</span></button>' : '') +
       '</header>';
   }
 
@@ -53,6 +61,14 @@
     return '<div class="m-screen' + (opts.tabs ? ' has-tabs' : '') + (opts.footer ? ' has-footer' : '') + '">' + body +
       (opts.footer ? '<div class="m-footer">' + opts.footer + '</div>' : '') +
       (opts.tabs ? tabbar(opts.tabs) : '') + '</div>';
+  }
+
+  function opcoesLocais(selecionado) {
+    return LP.LOCAIS_GRUPOS.map(function (g) {
+      return '<optgroup label="' + E(g.grupo) + '">' + g.locais.map(function (l) {
+        return '<option value="' + E(l) + '"' + (selecionado === l ? ' selected' : '') + '>' + E(l) + '</option>';
+      }).join('') + '</optgroup>';
+    }).join('');
   }
 
   function itemCard(it) {
@@ -184,13 +200,13 @@
     }) +
       '<div class="m-body">' +
       '<div class="search-row">' +
-      '<label class="search">' + I('search', 20) + '<input type="search" placeholder="Buscar: garrafa, carregador, LP-0042…" value="' + E(ui.q) + '" data-input="q" aria-label="Buscar itens"></label>' +
+      '<label class="search">' + I('search', 20) + '<input type="search" placeholder="Buscar: garrafa, carregador, mochila…" value="' + E(ui.q) + '" data-input="q" aria-label="Buscar itens"></label>' +
       '<button type="button" class="icon-btn filter-btn' + (ui.filtrosAbertos || ativos ? ' on' : '') + '" data-action="toggle-filtros" aria-label="Filtros" aria-expanded="' + ui.filtrosAbertos + '">' + I('filter', 20) +
       (ativos ? '<span class="dot">' + ativos + '</span>' : '') + '</button>' +
       '</div>' +
       '<div class="filters"' + (ui.filtrosAbertos ? '' : ' hidden') + '>' +
       '<label class="field field-sm"><span>Local</span><select data-input="local"><option value="">Qualquer local</option>' +
-      LP.LOCAIS.map(function (l) { return '<option' + (ui.local === l ? ' selected' : '') + '>' + l + '</option>'; }).join('') + '</select></label>' +
+      opcoesLocais(ui.local) + '</select></label>' +
       '<label class="field field-sm"><span>Período</span><select data-input="periodo">' +
       [['', 'Qualquer data'], ['7', 'Últimos 7 dias'], ['30', 'Últimos 30 dias'], ['90', 'Últimos 90 dias']].map(function (p) {
         return '<option value="' + p[0] + '"' + (ui.periodo === p[0] ? ' selected' : '') + '>' + p[1] + '</option>';
@@ -260,7 +276,6 @@
         '<li><b>Solicite</b> aqui pelo app. O item fica reservado como “Solicitado”.</li>' +
         '<li><b>Vá à secretaria</b> no horário: ' + E(st.config.horario.toLowerCase()) + '.</li>' +
         '<li><b>Comprove</b> que é seu: documento, nome no item ou um detalhe que só o dono conhece.</li></ol></div>' : '') +
-      '<p class="privacy">' + I('shield', 16) + 'Quem cadastrou o item só é visível para a secretaria.</p>' +
       '</div>';
     return screen(body, { footer: footer });
   };
@@ -323,7 +338,7 @@
       }).join('') + '</div></fieldset>' +
       '<label class="field"><span>Descrição <em>*</em></span><textarea name="descricao" rows="3" maxlength="280" placeholder="Cor, marca, detalhes que ajudam o dono a reconhecer" required>' + E(d.descricao || '') + '</textarea></label>' +
       '<label class="field"><span>Onde achou <em>*</em></span><select name="local" required><option value="">Escolha o local</option>' +
-      LP.LOCAIS.map(function (l) { return '<option' + (d.local === l ? ' selected' : '') + '>' + l + '</option>'; }).join('') + '</select></label>' +
+      opcoesLocais(d.local) + '</select></label>' +
       '<label class="field"><span>Quando achou <em>*</em></span><input type="datetime-local" name="achadoEm" max="' + agora + '" value="' + E(d.achadoEm || agora) + '" required></label>' +
       '<label class="check"><input type="checkbox" name="sensivel"' + (d.sensivel ? ' checked' : '') + '><span><b>Item de valor ou com dados pessoais</b><small>A foto não aparece no catálogo público, só a descrição.</small></span></label>' +
       '<div class="notice notice-info">' + I('info', 18) + '<p>Itens com comida ou líquido têm o conteúdo descartado na secretaria antes de serem guardados.</p></div>' +

@@ -1,6 +1,6 @@
 /* Estado do app, persistido no localStorage. Simula o back-end. */
 (function (LP) {
-  const KEY = 'largados-perdidos:v2';
+  const KEY = 'largados-perdidos:v7';
   const STATUS = {
     disponivel: { nome: 'Disponível', cls: 'st-ok' },
     solicitado: { nome: 'Solicitado', cls: 'st-wait' },
