@@ -273,7 +273,7 @@
         : '<div><dt>' + I('clock', 18) + 'Fica guardado até</dt><dd>' + LP.fmt.data(LP.dataLimite(it)) + (dias <= 7 && dias >= 0 ? ' <span class="chip st-old">' + (dias === 0 ? 'vence hoje' : dias + ' dias') + '</span>' : '') + '</dd></div>') +
       '</dl>' +
       (it.status === 'disponivel' ? '<div class="how"><h3>Como funciona a retirada</h3><ol>' +
-        '<li><b>Solicite</b> aqui pelo app. O item fica reservado como “Solicitado”.</li>' +
+        '<li><b>Solicite</b> aqui pelo site. O item fica reservado como “Solicitado”.</li>' +
         '<li><b>Vá à secretaria</b> no horário: ' + E(st.config.horario.toLowerCase()) + '.</li>' +
         '<li><b>Comprove</b> que é seu: documento, nome no item ou um detalhe que só o dono conhece.</li></ol></div>' : '') +
       '</div>';
@@ -326,10 +326,19 @@
     const agora = new Date(hoje - tz).toISOString().slice(0, 16);
     const body = header('Cadastrar item achado', { sub: 'Leva menos de 1 minuto' }) +
       '<form class="m-body form" data-form="cadastrar" novalidate>' +
-      '<label class="photo-drop' + (d.foto ? ' has-photo' : '') + '">' +
-      (d.foto ? '<img src="' + d.foto + '" alt="Prévia da foto">' : I('camera', 30) + '<strong>Adicionar foto</strong><span>Opcional · JPG ou PNG</span>') +
-      '<input type="file" accept="image/jpeg,image/png" data-input="foto" class="sr-only"></label>' +
-      (d.foto ? '<button type="button" class="link-btn center" data-action="remover-foto">Remover foto</button>' : '') +
+      (d.foto
+        ? '<div class="photo-preview">' +
+          '<button type="button" class="photo-preview-frame" data-action="abrir-foto" data-src="' + E(d.foto) + '" data-title="' + E(d.nome || 'Pré-visualização da foto') + '" aria-label="Ampliar pré-visualização da foto">' +
+          '<img src="' + E(d.foto) + '" alt="Pré-visualização da foto selecionada">' +
+          '<span class="thumb-zoom-hint" aria-hidden="true">' + I('zoomIn', 15) + '<span>Ampliar</span></span>' +
+          '</button>' +
+          '<div class="photo-preview-bar">' +
+          '<div class="photo-preview-actions">' +
+          '<label class="btn btn-ghost btn-sm photo-change-btn">' + I('camera', 15) + 'Trocar<input type="file" accept="image/*" data-input="foto" class="sr-only"></label>' +
+          '<button type="button" class="btn btn-ghost btn-sm photo-remove-btn" data-action="remover-foto">' + I('trash', 15) + 'Remover</button>' +
+          '</div></div></div>'
+        : '<label class="photo-drop">' + I('camera', 30) + '<strong>Adicionar foto</strong><span>Opcional · JPG, PNG ou WebP</span>' +
+          '<input type="file" accept="image/*" data-input="foto" class="sr-only"></label>') +
       '<label class="field"><span>Nome do item <em>*</em></span><input name="nome" maxlength="60" placeholder="Ex.: Garrafa térmica azul" value="' + E(d.nome || '') + '" required></label>' +
       '<fieldset class="field"><legend>Categoria <em>*</em></legend><div class="cat-grid">' +
       LP.CATEGORIAS.map(function (c) {
@@ -358,24 +367,54 @@
   LP.inputs.foto = function (el) {
     const file = el.files && el.files[0];
     if (!file) return;
-    if (!/^image\/(jpeg|png)$/.test(file.type)) { LP.toast('Use uma imagem JPG ou PNG.', 'error'); return; }
-    capturar(el.form);
+    if (file.type && !/^image\//.test(file.type)) {
+      el.value = '';
+      LP.toast('Use um arquivo de imagem (JPG, PNG ou WebP).', 'error');
+      return;
+    }
+    const form = el.form || el.closest('form');
+    if (form) capturar(form);
     const reader = new FileReader();
+    reader.onerror = function () {
+      LP.toast('Não foi possível ler a imagem selecionada.', 'error');
+    };
     reader.onload = function () {
+      const dataUrl = reader.result;
+      LP.draft.foto = dataUrl;
+      LP.render();
       const img = new Image();
       img.onload = function () {
-        const max = 720, k = Math.min(1, max / Math.max(img.width, img.height));
-        const cv = document.createElement('canvas');
-        cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
-        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-        LP.draft.foto = cv.toDataURL('image/jpeg', 0.8);
+        try {
+          const max = 720, k = Math.min(1, max / Math.max(img.width || 1, img.height || 1));
+          const cv = document.createElement('canvas');
+          cv.width = Math.max(1, Math.round(img.width * k));
+          cv.height = Math.max(1, Math.round(img.height * k));
+          cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+          const resized = cv.toDataURL('image/jpeg', 0.8);
+          if (resized && resized.indexOf('data:image/') === 0) {
+            LP.draft.foto = resized;
+            const previewImg = document.querySelector('.photo-preview-frame img');
+            const previewBtn = document.querySelector('.photo-preview-frame');
+            if (previewImg) previewImg.src = resized;
+            if (previewBtn) previewBtn.dataset.src = resized;
+          }
+        } catch (e) { /* mantém dataUrl original se o canvas falhar */ }
+      };
+      img.onerror = function () {
+        LP.draft.foto = null;
+        LP.toast('Formato de imagem não suportado pelo navegador. Use JPG, PNG ou WebP.', 'error');
         LP.render();
       };
-      img.src = reader.result;
+      img.src = dataUrl;
     };
     reader.readAsDataURL(file);
   };
-  LP.actions['remover-foto'] = function (el) { capturar(el.closest('form')); LP.draft.foto = null; LP.render(); };
+  LP.actions['remover-foto'] = function (el) {
+    const form = el.closest('form');
+    if (form) capturar(form);
+    LP.draft.foto = null;
+    LP.render();
+  };
   LP.actions['login-then'] = function (el, ev) { ev.preventDefault(); LP.afterLogin = el.dataset.next; LP.go('#/login'); };
 
   LP.forms.cadastrar = function (form) {

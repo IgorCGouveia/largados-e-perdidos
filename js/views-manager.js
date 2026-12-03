@@ -82,7 +82,7 @@
             : '<a class="btn btn-primary btn-sm" href="#/secretaria/devolucao/' + it.id + '">' + I('hand', 16) + 'Registrar devolução</a>') +
           '</div></td></tr>';
       }).join('') + '</tbody></table></div>'
-      : '<div class="card empty"><img src="assets/mascote.webp" alt="" width="96" height="96"><h3>Nenhuma solicitação</h3><p>Quando alguém pedir um item pelo app, o pedido aparece aqui.</p></div>';
+      : '<div class="card empty"><img src="assets/mascote.webp" alt="" width="96" height="96"><h3>Nenhuma solicitação</h3><p>Quando alguém pedir um item pelo site, o pedido aparece aqui.</p></div>';
 
     const tip = '<div class="tip">' + I('info', 18) + '<p>Aprovar só confirma que o item está guardado e pode ser buscado. A conferência do dono acontece na entrega, em <b>Registrar devolução</b>.</p></div>';
 
@@ -145,7 +145,7 @@
     const sol = it.solicitacao;
     const form = '<form class="card card-pad form" data-form="devolucao" data-id="' + it.id + '" novalidate>' +
       '<h2 class="card-title">Quem está retirando</h2>' +
-      (sol ? '<p class="hint">Dados preenchidos a partir da solicitação de ' + E(sol.nome.split(' ')[0]) + '. Ajuste se outra pessoa veio buscar.</p>' : '<p class="hint">Item sem solicitação no app: preencha com os dados de quem está na secretaria.</p>') +
+      (sol ? '<p class="hint">Dados preenchidos a partir da solicitação de ' + E(sol.nome.split(' ')[0]) + '. Ajuste se outra pessoa veio buscar.</p>' : '<p class="hint">Item sem solicitação no site: preencha com os dados de quem está na secretaria.</p>') +
       '<div class="grid-2">' +
       '<label class="field"><span>Nome completo <em>*</em></span><input name="nome" value="' + E(sol ? sol.nome : '') + '" required></label>' +
       '<label class="field"><span>Matrícula ou documento <em>*</em></span><input name="matricula" value="' + E(sol ? sol.matricula : '') + '" required></label>' +
@@ -229,7 +229,7 @@
           return '<label class="dest dest-' + k + '"><input type="radio" name="tipo" value="' + k + '" data-input="dest-tipo"' + (tipo === k ? ' checked' : '') + '>' +
             '<span>' + I(d.icon, 26) + '<strong>' + d.nome + '</strong><small>' + d.desc + '</small></span></label>';
         }).join('') + '</div></fieldset>' +
-        (ints.length && tipo === 'reaproveitamento' ? '<div class="tip">' + I('heart', 18) + '<p><b>' + ints.length + (ints.length === 1 ? ' pessoa demonstrou' : ' pessoas demonstraram') + ' interesse</b> pelo app: ' +
+        (ints.length && tipo === 'reaproveitamento' ? '<div class="tip">' + I('heart', 18) + '<p><b>' + ints.length + (ints.length === 1 ? ' pessoa demonstrou' : ' pessoas demonstraram') + ' interesse</b> pelo site: ' +
           ints.map(function (x) { return E(x.nome); }).join(', ') + '.</p></div>' : '') +
         '<div class="grid-2">' +
         (tipo !== 'descarte' ? '<label class="field"><span>' + (tipo === 'doacao' ? 'Instituição' : 'Quem recebe') + ' <em>*</em></span><input name="destinatario"' +
