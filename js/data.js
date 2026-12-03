@@ -58,7 +58,7 @@
   LP.CONFIG_PADRAO = {
     prazoDias: 90,
     horario: 'Segunda a sexta, 8h às 12h e 14h às 18h',
-    localRetirada: 'Secretaria do CI, térreo',
+    localRetirada: 'Secretaria do CI, 1º andar',
     criterios: [
       'Documento com foto',
       'Nome marcado no item',
