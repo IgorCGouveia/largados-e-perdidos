@@ -1,10 +1,12 @@
-/* Telas do gestor (computador): 6 Solicitações pendentes · 7 Registrar devolução · 8 Registrar destinação
+/* Telas do gestor (computador e celular): 6 Solicitações pendentes · 7 Registrar devolução · 8 Registrar destinação
    + Itens (painel geral) e Configurações (prazo, horário, critérios). */
 (function (LP) {
   const I = LP.icon, E = LP.esc;
   LP.gui = LP.gui || { filtroStatus: '', busca: '', criterioNovo: '' };
 
-  function layout(active, title, sub, content, actions) {
+  /* No computador: menu lateral. No celular (até 860 px): cabeçalho no topo, abas embaixo
+     e tabelas viram cartões (ver .table-cards no CSS). */
+  function layout(active, title, sub, content, actions, back) {
     const st = LP.store.state, s = st.sessao;
     const pend = st.itens.filter(function (i) { return i.solicitacao && i.solicitacao.estado === 'pendente'; }).length;
     const aband = st.itens.filter(function (i) { return i.status === 'abandonado'; }).length;
@@ -14,7 +16,21 @@
       ['destinacao', 'Destinação', 'box', aband],
       ['config', 'Configurações', 'gear', 0]
     ];
-    return '<div class="g-shell">' +
+    const iniciais = s.nome.split(' ').map(function (p) { return p[0]; }).slice(0, 2).join('');
+    const mhead = '<header class="m-header g-mhead">' +
+      (back ? '<a class="icon-btn" href="' + back + '" aria-label="Voltar">' + I('back', 22) + '</a>'
+        : '<a href="#/secretaria/solicitacoes" class="m-logo-link" aria-label="Início"><img class="m-logo" src="assets/mascote.webp" alt="" width="34" height="34"></a>') +
+      '<div class="m-title"><h1>' + title + '</h1><p>' + (sub || 'Secretaria · ' + E(s.nome)) + '</p></div>' +
+      '<a class="icon-btn" href="#/catalogo" aria-label="Catálogo público" title="Catálogo público">' + I('search', 20) + '</a>' +
+      '<button type="button" class="icon-btn" data-action="sair-gestor" aria-label="Sair" title="Sair">' + I('logout', 20) + '</button>' +
+      '</header>';
+    const tabs = '<nav class="tabbar g-tabbar" aria-label="Menu do gestor">' + nav.map(function (n) {
+      const on = n[0] === active;
+      return '<a href="#/secretaria/' + n[0] + '" class="tab' + (on ? ' on' : '') + '"' + (on ? ' aria-current="page"' : '') + '>' +
+        '<span class="tab-ic">' + I(n[2], 22) + (n[3] ? '<b class="badge" aria-label="' + n[3] + ' pendentes">' + n[3] + '</b>' : '') + '</span>' +
+        '<span>' + (n[0] === 'config' ? 'Ajustes' : n[1]) + '</span></a>';
+    }).join('') + '</nav>';
+    return '<div class="g-shell">' + mhead +
       '<aside class="g-side">' +
       '<div class="g-brand"><img src="assets/mascote.webp" alt="" width="40" height="40"><div><strong>Largados</strong><span>&amp; Perdidos</span></div></div>' +
       '<nav aria-label="Menu do gestor">' + nav.map(function (n) {
@@ -23,14 +39,14 @@
           (n[3] ? '<b class="badge">' + n[3] + '</b>' : '') + '</a>';
       }).join('') + '</nav>' +
       '<a href="#/catalogo" class="g-nav g-nav-out">' + I('search', 20) + '<span>Catálogo público</span></a>' +
-      '<div class="g-user"><div class="avatar">' + E(s.nome.split(' ').map(function (p) { return p[0]; }).slice(0, 2).join('')) + '</div>' +
+      '<div class="g-user"><div class="avatar">' + E(iniciais) + '</div>' +
       '<div><strong>' + E(s.nome) + '</strong><span>' + E(s.setor || 'Gestor') + '</span></div>' +
       '<button type="button" class="icon-btn" data-action="sair-gestor" aria-label="Sair">' + I('logout', 18) + '</button></div>' +
       '</aside>' +
       '<section class="g-main">' +
-      '<header class="g-top"><div><h1>' + title + '</h1>' + (sub ? '<p>' + sub + '</p>' : '') + '</div><div class="g-top-actions">' + (actions || '') + '</div></header>' +
+      '<header class="g-top' + (actions ? '' : ' g-top-empty') + '"><div class="g-top-title"><h1>' + title + '</h1>' + (sub ? '<p>' + sub + '</p>' : '') + '</div><div class="g-top-actions">' + (actions || '') + '</div></header>' +
       '<div class="g-content">' + content + '</div>' +
-      '</section></div>';
+      '</section>' + tabs + '</div>';
   }
 
   function guard() {
@@ -67,15 +83,15 @@
       kpi('box', aband, 'Abandonados sem destino', aband ? 'warn' : '') +
       '</div>';
 
-    const tabela = comPedido.length ? '<div class="card"><table class="table">' +
+    const tabela = comPedido.length ? '<div class="card"><table class="table table-cards">' +
       '<thead><tr><th>Item</th><th>Solicitante</th><th>Pedido em</th><th>Situação</th><th class="ta-r">Ações</th></tr></thead><tbody>' +
       comPedido.map(function (it) {
         const sol = it.solicitacao, pendente = sol.estado === 'pendente';
-        return '<tr' + (pendente ? ' class="row-hl"' : '') + '><td>' + itemCell(it) + '</td>' +
-          '<td><strong>' + E(sol.nome) + '</strong><span class="sub">Matrícula ' + E(sol.matricula) + '</span></td>' +
-          '<td>' + LP.fmt.data(sol.em) + '<span class="sub">' + LP.fmt.hora(sol.em) + '</span></td>' +
-          '<td>' + (pendente ? '<span class="chip st-wait">Pendente</span><span class="sub">aguardando análise</span>' : '<span class="chip st-ok">Aprovada</span><span class="sub">aguardando retirada</span>') + '</td>' +
-          '<td class="ta-r"><div class="row-actions">' +
+        return '<tr' + (pendente ? ' class="row-hl"' : '') + '><td class="td-full">' + itemCell(it) + '</td>' +
+          '<td data-label="Solicitante"><strong>' + E(sol.nome) + '</strong><span class="sub">Matrícula ' + E(sol.matricula) + '</span></td>' +
+          '<td data-label="Pedido em">' + LP.fmt.data(sol.em) + '<span class="sub">' + LP.fmt.hora(sol.em) + '</span></td>' +
+          '<td class="td-full" data-label="Situação">' + (pendente ? '<span class="chip st-wait">Pendente</span><span class="sub">aguardando análise</span>' : '<span class="chip st-ok">Aprovada</span><span class="sub">aguardando retirada</span>') + '</td>' +
+          '<td class="ta-r td-full"><div class="row-actions">' +
           (pendente
             ? '<button type="button" class="btn btn-ghost btn-sm" data-action="recusar" data-id="' + it.id + '">' + I('x', 16) + 'Recusar</button>' +
               '<button type="button" class="btn btn-primary btn-sm" data-action="aprovar" data-id="' + it.id + '">' + I('check', 16) + 'Aprovar</button>'
@@ -87,7 +103,7 @@
     const tip = '<div class="tip">' + I('info', 18) + '<p>Aprovar só confirma que o item está guardado e pode ser buscado. A conferência do dono acontece na entrega, em <b>Registrar devolução</b>.</p></div>';
 
     return layout('solicitacoes', 'Solicitações de retirada', 'Pedidos feitos pela comunidade no catálogo de achados', kpis + tabela + tip,
-      '<a class="btn btn-ghost" href="#/secretaria/itens">' + I('list', 18) + 'Ver todos os itens</a>');
+      '<a class="btn btn-ghost g-desk-only" href="#/secretaria/itens">' + I('list', 18) + 'Ver todos os itens</a>');
   };
 
   function kpi(icon, n, label, tone) {
@@ -127,9 +143,9 @@
     if (!it) {
       const lista = st.itens.filter(function (i) { return i.status === 'solicitado' || i.status === 'disponivel'; });
       return layout('solicitacoes', 'Registrar devolução', 'Escolha o item que está sendo entregue',
-        '<div class="card"><table class="table"><thead><tr><th>Item</th><th>Status</th><th></th></tr></thead><tbody>' +
-        lista.map(function (i) { return '<tr><td>' + itemCell(i) + '</td><td>' + LP.statusChip(i.status) + '</td><td class="ta-r"><a class="btn btn-ghost btn-sm" href="#/secretaria/devolucao/' + i.id + '">Selecionar</a></td></tr>'; }).join('') +
-        '</tbody></table></div>');
+        '<div class="card"><table class="table table-cards"><thead><tr><th>Item</th><th>Status</th><th></th></tr></thead><tbody>' +
+        lista.map(function (i) { return '<tr><td class="td-full">' + itemCell(i) + '</td><td data-label="Status">' + LP.statusChip(i.status) + '</td><td class="ta-r td-end"><a class="btn btn-ghost btn-sm" href="#/secretaria/devolucao/' + i.id + '">Selecionar</a></td></tr>'; }).join('') +
+        '</tbody></table></div>', '', '#/secretaria/solicitacoes');
     }
     if (it.status === 'devolvido') {
       const d = it.devolucao;
@@ -140,7 +156,7 @@
         '<div><dt>Conferência</dt><dd>' + E(d.criterio) + '</dd></div>' +
         '<div><dt>Data e hora</dt><dd>' + LP.fmt.dataHora(d.em) + '</dd></div>' +
         '<div><dt>Gestor responsável</dt><dd>' + E(d.gestor) + '</dd></div></dl>' +
-        '<a class="btn btn-primary" href="#/secretaria/solicitacoes">Voltar às solicitações</a></div></div>');
+        '<a class="btn btn-primary" href="#/secretaria/solicitacoes">Voltar às solicitações</a></div></div>', '', '#/secretaria/solicitacoes');
     }
     const sol = it.solicitacao;
     const form = '<form class="card card-pad form" data-form="devolucao" data-id="' + it.id + '" novalidate>' +
@@ -161,7 +177,7 @@
       '<div class="form-actions"><a class="btn btn-ghost" href="#/secretaria/solicitacoes">Cancelar</a><button class="btn btn-primary" type="submit">' + I('check', 18) + 'Confirmar devolução</button></div>' +
       '</form>';
     return layout('solicitacoes', 'Registrar devolução', 'Entrega do item ' + it.id + ' na secretaria',
-      '<div class="g-two"><div>' + resumo(it) + '</div>' + form + '</div>');
+      '<div class="g-two"><div>' + resumo(it) + '</div>' + form + '</div>', '', '#/secretaria/solicitacoes');
   };
 
   function resumo(it) {
@@ -206,12 +222,12 @@
     const sel = (p.id && LP.store.item(p.id)) || aband[0];
 
     const lista = '<div class="card pick-list"><div class="card-head"><h2 class="card-title">Abandonados</h2><span class="chip st-old">' + aband.length + '</span></div>' +
-      (aband.length ? aband.map(function (i) {
+      (aband.length ? '<div class="pick-row">' + aband.map(function (i) {
         const n = (st.interesses[i.id] || []).length;
         return '<a class="pick' + (sel && sel.id === i.id ? ' on' : '') + '" href="#/secretaria/destinacao/' + i.id + '">' + LP.thumb(i, 'sm') +
           '<div><strong>' + E(i.nome) + '</strong><span>' + i.id + ' · venceu ' + LP.fmt.data(LP.dataLimite(i)) + '</span>' +
           (n ? '<span class="pick-int">' + I('heart', 12) + n + (n === 1 ? ' interessado' : ' interessados') + '</span>' : '') + '</div></a>';
-      }).join('') : '<p class="muted card-pad">Nenhum item aguardando destino.</p>') +
+      }).join('') + '</div>' : '<p class="muted card-pad">Nenhum item aguardando destino.</p>') +
       '</div>';
 
     let form = '';
@@ -250,11 +266,11 @@
       form = '<div class="card empty"><img src="assets/mascote.webp" alt="" width="96" height="96"><h3>Tudo em dia</h3><p>Não há itens abandonados esperando destino.</p></div>';
     }
 
-    const hist = destinados.length ? '<div class="card"><div class="card-head"><h2 class="card-title">Destinações registradas</h2></div><table class="table">' +
+    const hist = destinados.length ? '<div class="card"><div class="card-head"><h2 class="card-title">Destinações registradas</h2></div><table class="table table-cards">' +
       '<thead><tr><th>Item</th><th>Destino</th><th>Para</th><th>Data</th><th>Justificativa</th></tr></thead><tbody>' +
       destinados.map(function (i) {
         const d = i.destinacao;
-        return '<tr><td>' + itemCell(i) + '</td><td><span class="chip st-gone">' + LP.DESTINOS[d.tipo].nome + '</span></td><td>' + E(d.destinatario || '—') + '</td><td>' + LP.fmt.data(d.em) + '</td><td class="muted">' + E(d.justificativa) + '</td></tr>';
+        return '<tr><td class="td-full">' + itemCell(i) + '</td><td data-label="Destino"><span class="chip st-gone">' + LP.DESTINOS[d.tipo].nome + '</span></td><td data-label="Para">' + E(d.destinatario || '—') + '</td><td data-label="Data">' + LP.fmt.data(d.em) + '</td><td class="muted td-full td-wrap" data-label="Justificativa">' + E(d.justificativa) + '</td></tr>';
       }).join('') + '</tbody></table></div>' : '';
 
     return layout('destinacao', 'Registrar destinação', 'Itens com prazo de ' + st.config.prazoDias + ' dias vencido',
@@ -292,7 +308,7 @@
     }).join('') + '</div>';
     const table = '<div class="card"><div class="card-head">' + filtros +
       '<label class="search search-sm">' + I('search', 18) + '<input type="search" placeholder="Buscar por nome, código ou local" value="' + E(gui.busca) + '" data-input="g-busca"></label></div>' +
-      '<table class="table"><thead><tr><th>Item</th><th>Local</th><th>Entrada</th><th>Data limite</th><th>Status</th><th></th></tr></thead><tbody>' +
+      '<table class="table table-cards"><thead><tr><th>Item</th><th>Status</th><th>Local</th><th>Entrada</th><th>Data limite</th><th></th></tr></thead><tbody>' +
       itens.map(function (i) {
         const dias = LP.diasRestantes(i);
         const limite = i.status === 'disponivel' || i.status === 'solicitado'
@@ -301,9 +317,9 @@
         let acao = '';
         if (i.status === 'solicitado' || i.status === 'disponivel') acao = '<a class="btn btn-ghost btn-sm" href="#/secretaria/devolucao/' + i.id + '">Devolver</a>';
         if (i.status === 'abandonado') acao = '<a class="btn btn-ghost btn-sm" href="#/secretaria/destinacao/' + i.id + '">Destinar</a>';
-        return '<tr><td>' + itemCell(i) + '</td><td>' + E(i.local) + '</td><td>' + LP.fmt.data(i.entrada) + '</td><td>' + limite + '</td><td>' + LP.statusChip(i.status) + '</td><td class="ta-r">' + acao + '</td></tr>';
+        return '<tr><td class="td-full">' + itemCell(i) + '</td><td data-label="Status">' + LP.statusChip(i.status) + '</td><td data-label="Local" class="td-wrap">' + E(i.local) + '</td><td data-label="Entrada">' + LP.fmt.data(i.entrada) + '</td><td data-label="Data limite">' + limite + '</td><td class="ta-r td-end">' + acao + '</td></tr>';
       }).join('') +
-      (itens.length ? '' : '<tr><td colspan="6" class="muted ta-c">Nenhum item com esses filtros.</td></tr>') +
+      (itens.length ? '' : '<tr><td colspan="6" class="muted ta-c td-full">Nenhum item com esses filtros.</td></tr>') +
       '</tbody></table></div>';
     return layout('itens', 'Itens', 'Tudo que passou pela secretaria, do cadastro à saída', table,
       '<a class="btn btn-primary" href="#/cadastrar">' + I('plus', 18) + 'Cadastrar item</a>');

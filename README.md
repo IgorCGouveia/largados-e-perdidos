@@ -4,7 +4,7 @@
 
 Sistema de achados e perdidos do Centro de Informática (CI) da UFPB. Ele substitui a divulgação por e-mail: a comunidade cadastra o item achado, consulta o catálogo e pede a retirada, e a secretaria registra a devolução. Itens que ninguém procura seguem para reaproveitamento, doação ou descarte.
 
-O app implementa as **8 telas** definidas na especificação do Marco II. O login decide o perfil: quem é da comunidade cai no catálogo, e a secretaria cai no painel de gestão. O layout se adapta ao aparelho: no celular, abas embaixo; no computador, menu no topo e catálogo em grade.
+O app implementa as **8 telas** definidas na especificação do Marco II. O login decide o perfil: quem é da comunidade cai no catálogo, e a secretaria cai no painel de gestão. O layout se adapta ao aparelho: no celular, abas embaixo; no computador, menu no topo e catálogo em grade. O painel da secretaria também funciona no celular: cabeçalho no topo, abas embaixo (com contador de pendências) e tabelas que viram cartões com botões grandes.
 
 ## Como usar
 
@@ -41,9 +41,9 @@ python3 -m http.server 8000
 | 3 | Detalhe e retirada | Usuário, celular | `#/item/:id` | RF10, RF11 |
 | 4 | Cadastrar item | Usuário, celular | `#/cadastrar` | RF03, RF04, RF05 |
 | 5 | Catálogo de abandonados | Usuário, celular | `#/abandonados` | RF18, RF19 |
-| 6 | Solicitações pendentes | Gestor, computador | `#/secretaria/solicitacoes` | RF12, RF13 |
-| 7 | Registrar devolução | Gestor, computador | `#/secretaria/devolucao/:id` | RF14, RF15 |
-| 8 | Registrar destinação | Gestor, computador | `#/secretaria/destinacao` | RF20 |
+| 6 | Solicitações pendentes | Gestor, computador e celular | `#/secretaria/solicitacoes` | RF12, RF13 |
+| 7 | Registrar devolução | Gestor, computador e celular | `#/secretaria/devolucao/:id` | RF14, RF15 |
+| 8 | Registrar destinação | Gestor, computador e celular | `#/secretaria/destinacao` | RF20 |
 
 Telas de apoio: **Perfil** do usuário (minhas solicitações e aviso de LGPD), **Itens** do gestor (todos os itens, com status e data limite) e **Configurações** (prazo de permanência, horário de retirada e lista editável de critérios de conferência).
 
@@ -61,7 +61,7 @@ Telas de apoio: **Perfil** do usuário (minhas solicitações e aviso de LGPD), 
 ### Requisitos não funcionais refletidos
 
 - **RNF01, usabilidade:** formulário curto, categorias como botões grandes e passo a passo da retirada na tela do item.
-- **RNF03, portabilidade:** layout responsivo a partir de 360 px, com versão de celular e de computador.
+- **RNF03, portabilidade:** layout responsivo a partir de 360 px, com versão de celular e de computador, tanto para a comunidade quanto para a secretaria.
 - **RNF09, proteção:** quem cadastrou, pediu ou retirou o item só aparece para o gestor. Itens de alto valor ou com dados pessoais não mostram foto no catálogo, só a descrição.
 - **RNF12, LGPD:** o perfil informa quais dados são guardados, para quê e por quanto tempo.
 
