@@ -210,14 +210,20 @@
       return item;
     },
 
-    /* RF10 + RF11 */
+    /* RF10 + RF11 + RF19 */
     solicitar: function (id) {
       const it = find(id);
       const u = state.sessao || LP.USUARIOS.aluno;
-      if (!it || it.status !== 'disponivel') return false;
+      if (!it || (it.status !== 'disponivel' && it.status !== 'abandonado')) return false;
+      const origem = it.status;
+      const tipo = origem === 'abandonado' ? 'reaproveitamento' : 'retirada';
       it.status = 'solicitado';
-      it.solicitacao = { nome: u.nome, matricula: u.matricula, email: u.email, em: new Date().toISOString(), estado: 'pendente' };
-      pushLog(it, 'Retirada solicitada', 'Disponível', 'Solicitado', u.nome);
+      it.solicitacao = {
+        nome: u.nome, matricula: u.matricula, email: u.email,
+        em: new Date().toISOString(), estado: 'pendente',
+        tipo: tipo, statusOrigem: origem
+      };
+      pushLog(it, tipo === 'reaproveitamento' ? 'Reaproveitamento solicitado' : 'Retirada solicitada', STATUS[origem].nome, 'Solicitado', u.nome);
       save();
       return true;
     },
@@ -225,8 +231,9 @@
     cancelarSolicitacao: function (id) {
       const it = find(id);
       if (!it || it.status !== 'solicitado') return;
-      pushLog(it, 'Solicitação cancelada', 'Solicitado', 'Disponível', it.solicitacao.nome);
-      it.status = 'disponivel';
+      const origem = (it.solicitacao && it.solicitacao.statusOrigem) || 'disponivel';
+      pushLog(it, 'Solicitação cancelada', 'Solicitado', STATUS[origem].nome, it.solicitacao.nome);
+      it.status = origem;
       delete it.solicitacao;
       save();
     },
@@ -234,29 +241,46 @@
     /* RF12 + RF13 */
     aprovar: function (id) {
       const it = find(id);
+      const ehReap = it.solicitacao && it.solicitacao.tipo === 'reaproveitamento';
       it.solicitacao.estado = 'aprovada';
-      pushLog(it, 'Solicitação aprovada', 'Solicitado', 'Solicitado', state.sessao.nome);
+      pushLog(it, ehReap ? 'Reaproveitamento aprovado' : 'Solicitação aprovada', 'Solicitado', 'Solicitado', state.sessao.nome);
       save();
     },
     recusar: function (id, motivo) {
       const it = find(id);
-      pushLog(it, 'Solicitação recusada: ' + motivo, 'Solicitado', 'Disponível', state.sessao.nome);
-      it.historicoRecusas = (it.historicoRecusas || []).concat([Object.assign({}, it.solicitacao, { motivo: motivo })]);
+      const origem = (it.solicitacao && it.solicitacao.statusOrigem) || 'disponivel';
+      const agora = new Date().toISOString();
+      pushLog(it, 'Solicitação recusada: ' + motivo, 'Solicitado', STATUS[origem].nome, state.sessao.nome);
+      it.historicoRecusas = (it.historicoRecusas || []).concat([Object.assign({}, it.solicitacao, { motivo: motivo, recusadaEm: agora })]);
       delete it.solicitacao;
-      it.status = 'disponivel';
+      it.status = origem;
       save();
     },
 
-    /* RF14 + RF15 */
+    /* RF14 + RF15 + RF19 */
     devolver: function (id, dados) {
       const it = find(id);
       const de = STATUS[it.status].nome;
+      const agora = new Date().toISOString();
+      const ehReap = !!(it.solicitacao && it.solicitacao.tipo === 'reaproveitamento');
       it.devolucao = {
         nome: dados.nome, matricula: dados.matricula, criterio: dados.criterio, obs: dados.obs || '',
-        em: new Date().toISOString(), gestor: state.sessao.nome
+        em: agora, gestor: state.sessao.nome, tipo: ehReap ? 'reaproveitamento' : 'retirada'
       };
-      it.status = 'devolvido';
-      pushLog(it, 'Devolução registrada (' + dados.criterio + ')', de, 'Devolvido', state.sessao.nome);
+      if (ehReap) {
+        it.destinacao = {
+          tipo: 'reaproveitamento',
+          destinatario: dados.nome + ' · ' + dados.matricula,
+          justificativa: dados.obs || 'Reaproveitamento solicitado pelo catálogo de abandonados',
+          em: agora,
+          gestor: state.sessao.nome
+        };
+        it.status = 'destinado';
+        pushLog(it, 'Reaproveitamento entregue (' + dados.criterio + ')', de, 'Destinado', state.sessao.nome);
+      } else {
+        it.status = 'devolvido';
+        pushLog(it, 'Devolução registrada (' + dados.criterio + ')', de, 'Devolvido', state.sessao.nome);
+      }
       save();
     },
 
@@ -270,20 +294,6 @@
       it.status = 'destinado';
       pushLog(it, 'Destinação: ' + DESTINOS[dados.tipo].nome.toLowerCase(), 'Abandonado', 'Destinado', state.sessao.nome);
       save();
-    },
-
-    interesse: function (id) {
-      const u = state.sessao || LP.USUARIOS.aluno;
-      const lista = state.interesses[id] || [];
-      if (!lista.some(function (x) { return x.matricula === u.matricula; })) {
-        lista.push({ nome: u.nome, matricula: u.matricula, em: new Date().toISOString() });
-      }
-      state.interesses[id] = lista;
-      save();
-    },
-    temInteresse: function (id) {
-      const u = state.sessao || LP.USUARIOS.aluno;
-      return (state.interesses[id] || []).some(function (x) { return x.matricula === u.matricula; });
     },
 
     salvarConfig: function (patch) {

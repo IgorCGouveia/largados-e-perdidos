@@ -1,6 +1,7 @@
 /* Telas do usuário (celular): 1 Login · 2 Catálogo · 3 Detalhe e retirada · 4 Cadastrar · 5 Abandonados */
 (function (LP) {
   const I = LP.icon, E = LP.esc;
+  const MAX_FOTO_BYTES = 13 * 1024 * 1024;
   LP.ui = LP.ui || { q: '', cat: '', local: '', periodo: '', filtrosAbertos: false, mostrarCodigo: false };
   LP.views = LP.views || {};
   LP.actions = LP.actions || {};
@@ -166,7 +167,10 @@
     const ui = LP.ui, q = ui.q.trim().toLowerCase();
     const limite = ui.periodo ? Date.now() - Number(ui.periodo) * LP.DAY : 0;
     return LP.store.state.itens
-      .filter(function (it) { return it.status === 'disponivel' || it.status === 'solicitado'; })
+      .filter(function (it) {
+        return it.status === 'disponivel' ||
+          (it.status === 'solicitado' && (!it.solicitacao || it.solicitacao.statusOrigem !== 'abandonado'));
+      })
       .filter(function (it) { return !ui.cat || it.categoria === ui.cat; })
       .filter(function (it) { return !ui.local || it.local === ui.local; })
       .filter(function (it) { return !limite || new Date(it.achadoEm).getTime() >= limite; })
@@ -239,26 +243,37 @@
     const st = LP.store.state, s = st.sessao;
     const minha = it.solicitacao && s && it.solicitacao.matricula === s.matricula;
     const dias = LP.diasRestantes(it);
-    const voltar = it.status === 'abandonado' ? '#/abandonados' : '#/catalogo';
+    const ehAband = it.status === 'abandonado' || !!(it.solicitacao && it.solicitacao.statusOrigem === 'abandonado');
+    const ehReap = ehAband || !!(it.solicitacao && it.solicitacao.tipo === 'reaproveitamento');
+    const voltar = ehAband ? '#/abandonados' : '#/catalogo';
 
     let aviso = '';
     if (minha) {
-      aviso = '<div class="notice notice-ok">' + I('check', 20) + '<div><strong>' + (it.solicitacao.estado === 'aprovada' ? 'Solicitação aprovada' : 'Retirada solicitada') + '</strong>' +
+      const tituloMinha = it.solicitacao.estado === 'aprovada'
+        ? (ehReap ? 'Reaproveitamento aprovado' : 'Solicitação aprovada')
+        : (ehReap ? 'Reaproveitamento solicitado' : 'Retirada solicitada');
+      aviso = '<div class="notice notice-ok">' + I('check', 20) + '<div><strong>' + tituloMinha + '</strong>' +
         '<p>Vá até a <b>' + E(st.config.localRetirada) + '</b> com um documento com foto.</p>' +
         '<p class="notice-time">' + I('clock', 16) + E(st.config.horario) + '</p></div></div>';
     } else if (it.status === 'solicitado') {
-      aviso = '<div class="notice notice-wait">' + I('info', 20) + '<div><strong>Alguém já pediu este item</strong><p>Se ele for seu, procure a secretaria levando algo que comprove: a conferência acontece na hora da entrega.</p></div></div>';
+      aviso = '<div class="notice notice-wait">' + I('info', 20) + '<div><strong>' +
+        (ehAband ? 'Alguém já pediu o reaproveitamento deste item' : 'Alguém já pediu este item') +
+        '</strong><p>' +
+        (ehAband ? 'O pedido está em análise pela secretaria.' : 'Se ele for seu, procure a secretaria levando algo que comprove: a conferência acontece na hora da entrega.') +
+        '</p></div></div>';
+    } else if (it.status === 'devolvido') {
+      aviso = '<div class="notice notice-info">' + I('info', 20) + '<div><strong>Item devolvido</strong><p>Este item já foi devolvido ao dono.</p></div></div>';
+    } else if (it.status === 'destinado') {
+      aviso = '<div class="notice notice-info">' + I('info', 20) + '<div><strong>Destinação registrada</strong><p>Este item já teve destinação final registrada.</p></div></div>';
     }
 
     let footer;
     if (it.status === 'disponivel') {
       footer = '<button class="btn btn-primary btn-block btn-lg" type="button" data-action="solicitar" data-id="' + it.id + '">' + I('hand', 20) + 'É meu! Solicitar retirada</button>';
+    } else if (it.status === 'abandonado') {
+      footer = '<button class="btn btn-primary btn-block btn-lg" type="button" data-action="solicitar" data-id="' + it.id + '">' + I('recycle', 20) + 'Solicitar reaproveitamento</button>';
     } else if (minha) {
       footer = '<button class="btn btn-ghost btn-block" type="button" data-action="cancelar-solicitacao" data-id="' + it.id + '">Cancelar solicitação</button>';
-    } else if (it.status === 'abandonado') {
-      const tem = LP.store.temInteresse(it.id);
-      footer = '<button class="btn ' + (tem ? 'btn-ghost' : 'btn-primary') + ' btn-block btn-lg" type="button" data-action="interesse" data-id="' + it.id + '"' + (tem ? ' disabled' : '') + '>' +
-        I(tem ? 'check' : 'recycle', 20) + (tem ? 'Interesse registrado' : 'Quero reaproveitar') + '</button>';
     }
 
     const body = header(E(it.id), { back: voltar, sub: E(c.nome) }) +
@@ -271,7 +286,7 @@
       '<div><dt>' + I('pin', 18) + 'Onde foi achado</dt><dd>' + E(it.local) + '</dd></div>' +
       '<div><dt>' + I('calendar', 18) + 'Quando</dt><dd>' + LP.fmt.dataHora(it.achadoEm) + '</dd></div>' +
       '<div><dt>' + I('tag', 18) + 'Categoria</dt><dd>' + E(c.nome) + '</dd></div>' +
-      (it.status === 'abandonado'
+      (ehAband
         ? '<div><dt>' + I('alert', 18) + 'Prazo</dt><dd>Venceu em ' + LP.fmt.data(LP.dataLimite(it)) + '</dd></div>'
         : '<div><dt>' + I('clock', 18) + 'Fica guardado até</dt><dd>' + LP.fmt.data(LP.dataLimite(it)) + (dias <= 7 && dias >= 0 ? ' <span class="chip st-old">' + (dias === 0 ? 'vence hoje' : dias + ' dias') + '</span>' : '') + '</dd></div>') +
       '</dl>' +
@@ -291,28 +306,36 @@
       return;
     }
     const it = LP.store.item(el.dataset.id);
+    if (!it || (it.status !== 'disponivel' && it.status !== 'abandonado')) return;
+    const ehReap = it.status === 'abandonado';
     LP.confirm({
-      title: 'Solicitar retirada?',
-      body: '<p><b>' + E(it.nome) + '</b> ficará reservado no seu nome. Depois, vá à secretaria para buscar.</p>' +
+      title: ehReap ? 'Solicitar reaproveitamento?' : 'Solicitar retirada?',
+      body: '<p><b>' + E(it.nome) + '</b> ficará reservado no seu nome' +
+        (ehReap ? ' para reaproveitamento após aprovação da secretaria.' : '. Depois, vá à secretaria para buscar.') + '</p>' +
         '<p class="notice-time">' + I('clock', 16) + E(LP.store.state.config.horario) + '</p>',
       ok: 'Solicitar',
       onOk: function () {
-        LP.store.solicitar(it.id);
-        LP.toast('Pedido feito! O item agora está como “Solicitado”.');
-        LP.render();
+        if (LP.store.solicitar(it.id)) {
+          LP.toast(ehReap ? 'Pedido feito! O reaproveitamento está aguardando análise.' : 'Pedido feito! O item agora está como “Solicitado”.');
+          LP.render();
+        }
       }
     });
   };
   LP.actions['cancelar-solicitacao'] = function (el) {
-    LP.store.cancelarSolicitacao(el.dataset.id);
-    LP.toast('Solicitação cancelada.', 'info');
-    LP.render();
-  };
-  LP.actions.interesse = function (el) {
-    if (!LP.store.state.sessao) { LP.afterLogin = '#/item/' + el.dataset.id; LP.go('#/login'); return; }
-    LP.store.interesse(el.dataset.id);
-    LP.toast('Interesse registrado. A secretaria avisa se o item for liberado para você.');
-    LP.render();
+    const it = LP.store.item(el.dataset.id);
+    if (!it || it.status !== 'solicitado') return;
+    LP.confirm({
+      title: 'Cancelar solicitação?',
+      body: '<p>O item <b>' + E(it.nome) + '</b> voltará a ficar disponível para outras pessoas solicitarem.</p>',
+      ok: 'Cancelar solicitação',
+      danger: true,
+      onOk: function () {
+        LP.store.cancelarSolicitacao(it.id);
+        LP.toast('Solicitação cancelada.', 'info');
+        LP.render();
+      }
+    });
   };
 
   /* ---------- 4 · Cadastrar item (RF03, RF04, RF05) ---------- */
@@ -337,21 +360,24 @@
           '</button>' +
           '<div class="photo-preview-bar">' +
           '<div class="photo-preview-actions">' +
-          '<label class="btn btn-ghost btn-sm photo-change-btn">' + I('camera', 15) + 'Trocar<input type="file" accept="image/*" data-input="foto" class="sr-only"></label>' +
+          '<label class="btn btn-ghost btn-sm photo-change-btn">' + I('camera', 15) + 'Trocar<input type="file" accept="image/jpeg,image/png,image/webp" data-input="foto" class="sr-only"></label>' +
           '<button type="button" class="btn btn-ghost btn-sm photo-remove-btn" data-action="remover-foto">' + I('trash', 15) + 'Remover</button>' +
           '</div></div></div>'
-        : '<label class="photo-drop">' + I('camera', 30) + '<strong>Adicionar foto</strong><span>Opcional · JPG, PNG ou WebP</span>' +
-          '<input type="file" accept="image/*" data-input="foto" class="sr-only"></label>') +
+        : '<label class="photo-drop">' + I('camera', 30) + '<strong>Adicionar foto</strong><span>Opcional · JPG, PNG ou WebP até 13 MB</span>' +
+          '<input type="file" accept="image/jpeg,image/png,image/webp" data-input="foto" class="sr-only"></label>') +
       '<label class="field"><span>Nome do item <em>*</em></span><input name="nome" maxlength="60" placeholder="Ex.: Garrafa térmica azul" value="' + E(d.nome || '') + '" required></label>' +
       '<fieldset class="field"><legend>Categoria <em>*</em></legend><div class="cat-grid">' +
       LP.categorias().map(function (c) {
-        return '<label class="cat-opt" style="--tile:' + c.cor + ';--ink-tile:' + c.tinta + '"><input type="radio" name="categoria" value="' + E(c.id) + '"' + (d.categoria === c.id ? ' checked' : '') + ' required>' +
+        return '<label class="cat-opt" style="--tile:' + c.cor + ';--ink-tile:' + c.tinta + '"><input type="radio" name="categoria" value="' + E(c.id) + '" data-input="cad-cat"' + (d.categoria === c.id ? ' checked' : '') + ' required>' +
           '<span>' + I(LP.catIcon(c.id), 22) + E(c.nome) + '</span></label>';
       }).join('') + '</div></fieldset>' +
       '<label class="field"><span>Descrição <em>*</em></span><textarea name="descricao" rows="3" maxlength="280" placeholder="Cor, marca, detalhes que ajudam o dono a reconhecer" required>' + E(d.descricao || '') + '</textarea></label>' +
       '<label class="field"><span>Onde achou <em>*</em></span><select name="local" required><option value="">Escolha o local</option>' +
       opcoesLocais(d.local) + '</select></label>' +
       '<label class="field"><span>Quando achou <em>*</em></span><input type="datetime-local" name="achadoEm" max="' + agora + '" value="' + E(d.achadoEm || agora) + '" required></label>' +
+      (d.categoria === 'documentos'
+        ? '<div class="notice notice-wait" data-lgpd-doc>' + I('shield', 18) + '<div><strong>Proteção LGPD para documentos</strong><p>Documentos pessoais (RG, CPF, CNH, crachás, cartões) não devem ter foto exposta no catálogo público. A ocultação da foto foi ativada automaticamente.</p></div></div>'
+        : '') +
       '<label class="check"><input type="checkbox" name="sensivel"' + (d.sensivel ? ' checked' : '') + '><span><b>Item de valor ou com dados pessoais</b><small>A foto não aparece no catálogo público, só a descrição.</small></span></label>' +
       '<div class="notice notice-info">' + I('info', 18) + '<p>Itens com comida ou líquido têm o conteúdo descartado na secretaria antes de serem guardados.</p></div>' +
       '<p class="form-error" data-error hidden></p>' +
@@ -367,10 +393,22 @@
       sensivel: f.sensivel.checked, categoria: (form.querySelector('[name=categoria]:checked') || {}).value
     });
   }
+  LP.inputs['cad-cat'] = function (el) {
+    const form = el.form || (el.closest && el.closest('form'));
+    if (form) capturar(form);
+    LP.draft.categoria = el.value;
+    if (el.value === 'documentos') LP.draft.sensivel = true;
+    LP.render();
+  };
+
   LP.lerFotoArquivo = function (file, onPreview, onResized, onError) {
     if (!file) return;
-    if (file.type && !/^image\//.test(file.type)) {
-      if (onError) onError('Use um arquivo de imagem (JPG, PNG ou WebP).', false);
+    if (!file.type || !/^image\/(jpeg|png|webp)$/i.test(file.type)) {
+      if (onError) onError('Formato inválido. Use JPG, PNG ou WebP.', false);
+      return;
+    }
+    if (file.size > MAX_FOTO_BYTES) {
+      if (onError) onError('A foto excede o limite de 13 MB.', false);
       return;
     }
     const reader = new FileReader();
@@ -473,9 +511,11 @@
 
   /* ---------- 5 · Catálogo de abandonados (RF18, RF19) ---------- */
   LP.views.abandonados = function () {
-    const st = LP.store.state;
-    const itens = st.itens.filter(function (i) { return i.status === 'abandonado'; })
-      .sort(function (a, b) { return new Date(b.abandonadoEm || b.entrada) - new Date(a.abandonadoEm || a.entrada); });
+    const st = LP.store.state, s = st.sessao;
+    const itens = st.itens.filter(function (i) {
+      return i.status === 'abandonado' ||
+        (i.status === 'solicitado' && i.solicitacao && i.solicitacao.statusOrigem === 'abandonado');
+    }).sort(function (a, b) { return new Date(b.abandonadoEm || b.entrada) - new Date(a.abandonadoEm || a.entrada); });
     const doados = st.itens.filter(function (i) { return i.status === 'destinado'; }).length;
     const body = header('Abandonados', { sub: 'Prazo de ' + st.config.prazoDias + ' dias vencido' }) +
       '<div class="m-body">' +
@@ -485,12 +525,12 @@
       '</div>' +
       (itens.length ? '<div class="item-list">' + itens.map(function (it) {
         const c = LP.categoria(it.categoria);
-        const tem = LP.store.temInteresse(it.id);
+        const minha = it.status === 'solicitado' && it.solicitacao && s && it.solicitacao.matricula === s.matricula;
         return '<a class="item-card" href="#/item/' + it.id + '">' + LP.thumb(it, 'md') +
           '<div class="item-card-body"><div class="item-card-top"><div class="item-card-kicker">' + (LP.ui.mostrarCodigo ? '<span class="item-code">' + E(it.id) + '</span>' : '') + '<span class="cat-label" style="--ink-tile:' + c.tinta + '">' + E(c.nome) + '</span></div>' + LP.statusChip(it.status) + '</div>' +
           '<h3>' + E(it.nome) + '</h3>' +
           '<p class="meta">' + I('alert', 14) + 'Venceu em ' + LP.fmt.data(LP.dataLimite(it)) + '</p>' +
-          (tem ? '<p class="meta meta-ok">' + I('check', 14) + 'Você demonstrou interesse</p>' : '<p class="meta">' + I('pin', 14) + E(it.local) + '</p>') +
+          (minha ? '<p class="meta meta-ok">' + I('check', 14) + 'Você solicitou o reaproveitamento</p>' : '<p class="meta">' + I('pin', 14) + E(it.local) + '</p>') +
           '</div></a>';
       }).join('') + '</div>'
         : '<div class="empty"><img src="assets/mascote.webp" alt="" width="96" height="96"><h3>Nenhum item abandonado</h3><p>Todos os itens vencidos já tiveram destino.</p></div>') +
@@ -509,6 +549,16 @@
     const minhas = st.itens.filter(function (i) {
       return (i.solicitacao && i.solicitacao.matricula === s.matricula) || (i.devolucao && i.devolucao.matricula === s.matricula);
     });
+    const recusas = [];
+    st.itens.forEach(function (i) {
+      if (!Array.isArray(i.historicoRecusas)) return;
+      i.historicoRecusas.forEach(function (r) {
+        if (r.matricula === s.matricula) recusas.push({ item: i, recusa: r });
+      });
+    });
+    recusas.sort(function (a, b) {
+      return new Date(b.recusa.recusadaEm || b.recusa.em) - new Date(a.recusa.recusadaEm || a.recusa.em);
+    });
     const cadastrados = st.itens.filter(function (i) { return i.cadastradoPor && i.cadastradoPor.matricula === s.matricula; });
     function linha(i, extra) {
       return '<a class="row-link" href="#/item/' + i.id + '">' + LP.thumb(i, 'sm') + '<div><strong>' + E(i.nome) + '</strong><span>' + extra + '</span></div>' + LP.statusChip(i.status) + '</a>';
@@ -519,10 +569,20 @@
       '<div><strong>' + E(s.nome) + '</strong><span>' + E(s.email) + '</span><span>Matrícula ' + E(s.matricula) + '</span></div></div>' +
       '<h3 class="section-title">Minhas solicitações</h3>' +
       (minhas.length ? '<div class="rows">' + minhas.map(function (i) {
-        const txt = i.status === 'devolvido' ? 'Retirado em ' + LP.fmt.data(i.devolucao.em)
-          : i.solicitacao.estado === 'aprovada' ? 'Aprovada: pode buscar na secretaria' : 'Pedida ' + LP.fmt.relativo(i.solicitacao.em);
+        const txt = i.status === 'destinado' && i.devolucao ? 'Reaproveitado em ' + LP.fmt.data(i.devolucao.em)
+          : i.status === 'devolvido' ? 'Retirado em ' + LP.fmt.data(i.devolucao.em)
+          : i.solicitacao.estado === 'aprovada'
+            ? (i.solicitacao.tipo === 'reaproveitamento' ? 'Reaproveitamento aprovado' : 'Aprovada') + ': pode buscar na secretaria'
+            : (i.solicitacao.tipo === 'reaproveitamento' ? 'Reaproveitamento pedido ' : 'Pedida ') + LP.fmt.relativo(i.solicitacao.em);
         return linha(i, txt);
       }).join('') + '</div>' : '<p class="muted pad">Você ainda não solicitou nenhum item.</p>') +
+      (recusas.length ? '<h3 class="section-title">Solicitações recusadas</h3><div class="rows">' + recusas.map(function (x) {
+        const dt = x.recusa.recusadaEm || x.recusa.em;
+        return '<a class="row-link" href="#/item/' + x.item.id + '">' + LP.thumb(x.item, 'sm') +
+          '<div><strong>' + E(x.item.nome) + '</strong><span>Recusada ' + LP.fmt.relativo(dt) + '</span>' +
+          '<span class="row-reason">Motivo: ' + E(x.recusa.motivo) + '</span></div>' +
+          '<span class="chip st-old">Recusada</span></a>';
+      }).join('') + '</div>' : '') +
       '<h3 class="section-title">Itens que cadastrei</h3>' +
       (cadastrados.length ? '<div class="rows">' + cadastrados.map(function (i) { return linha(i, i.id + ' · ' + LP.fmt.relativo(i.entrada)); }).join('') + '</div>'
         : '<p class="muted pad">Nenhum item cadastrado por você.</p>') +

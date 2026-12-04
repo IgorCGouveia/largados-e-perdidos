@@ -2,7 +2,7 @@
    + Itens (painel geral) e Configurações (prazo, horário, critérios). */
 (function (LP) {
   const I = LP.icon, E = LP.esc;
-  LP.gui = LP.gui || { filtroStatus: '', busca: '', criterioNovo: '' };
+  LP.gui = LP.gui || { filtroStatus: '', filtroCat: '', filtroPeriodo: '', busca: '', criterioNovo: '', destTipo: null, destSelId: null };
 
   /* No computador: menu lateral. No celular (até 860 px): cabeçalho no topo, abas embaixo
      e tabelas viram cartões (ver .table-cards no CSS). */
@@ -86,23 +86,25 @@
     const tabela = comPedido.length ? '<div class="card"><table class="table table-cards">' +
       '<thead><tr><th>Item</th><th>Solicitante</th><th>Pedido em</th><th>Situação</th><th class="ta-r">Ações</th></tr></thead><tbody>' +
       comPedido.map(function (it) {
-        const sol = it.solicitacao, pendente = sol.estado === 'pendente';
+        const sol = it.solicitacao, pendente = sol.estado === 'pendente', ehReap = sol.tipo === 'reaproveitamento';
         return '<tr' + (pendente ? ' class="row-hl"' : '') + '><td class="td-full">' + itemCell(it) + '</td>' +
           '<td data-label="Solicitante"><strong>' + E(sol.nome) + '</strong><span class="sub">Matrícula ' + E(sol.matricula) + '</span></td>' +
           '<td data-label="Pedido em">' + LP.fmt.data(sol.em) + '<span class="sub">' + LP.fmt.hora(sol.em) + '</span></td>' +
-          '<td class="td-full" data-label="Situação">' + (pendente ? '<span class="chip st-wait">Pendente</span><span class="sub">aguardando análise</span>' : '<span class="chip st-ok">Aprovada</span><span class="sub">aguardando retirada</span>') + '</td>' +
+          '<td class="td-full" data-label="Situação">' +
+          (ehReap ? '<span class="chip st-old">Reaproveitamento</span> ' : '') +
+          (pendente ? '<span class="chip st-wait">Pendente</span><span class="sub">aguardando análise</span>' : '<span class="chip st-ok">Aprovada</span><span class="sub">aguardando retirada</span>') + '</td>' +
           '<td class="ta-r td-full"><div class="row-actions">' +
           (pendente
             ? '<button type="button" class="btn btn-ghost btn-sm" data-action="recusar" data-id="' + it.id + '">' + I('x', 16) + 'Recusar</button>' +
               '<button type="button" class="btn btn-primary btn-sm" data-action="aprovar" data-id="' + it.id + '">' + I('check', 16) + 'Aprovar</button>'
-            : '<a class="btn btn-primary btn-sm" href="#/secretaria/devolucao/' + it.id + '">' + I('hand', 16) + 'Registrar devolução</a>') +
+            : '<a class="btn btn-primary btn-sm" href="#/secretaria/devolucao/' + it.id + '">' + I('hand', 16) + (ehReap ? 'Registrar entrega' : 'Registrar devolução') + '</a>') +
           '</div></td></tr>';
       }).join('') + '</tbody></table></div>'
       : '<div class="card empty"><img src="assets/mascote.webp" alt="" width="96" height="96"><h3>Nenhuma solicitação</h3><p>Quando alguém pedir um item pelo site, o pedido aparece aqui.</p></div>';
 
     const tip = '<div class="tip">' + I('info', 18) + '<p>Aprovar só confirma que o item está guardado e pode ser buscado. A conferência do dono acontece na entrega, em <b>Registrar devolução</b>.</p></div>';
 
-    return layout('solicitacoes', 'Solicitações de retirada', 'Pedidos feitos pela comunidade no catálogo de achados', kpis + tabela + tip,
+    return layout('solicitacoes', 'Solicitações de retirada', 'Pedidos de retirada e reaproveitamento feitos pela comunidade', kpis + tabela + tip,
       '<a class="btn btn-ghost g-desk-only" href="#/secretaria/itens">' + I('list', 18) + 'Ver todos os itens</a>');
   };
 
@@ -117,18 +119,31 @@
   };
   LP.actions.recusar = function (el) {
     const it = LP.store.item(el.dataset.id);
+    if (!it || !it.solicitacao) return;
+    const ehReap = it.solicitacao.tipo === 'reaproveitamento';
     LP.confirm({
       title: 'Recusar solicitação',
-      body: '<p>O item <b>' + E(it.nome) + '</b> volta a ficar disponível no catálogo. Informe o motivo para ' + E(it.solicitacao.nome.split(' ')[0]) + '.</p>' +
+      body: '<p>O item <b>' + E(it.nome) + '</b> ' +
+        (ehReap ? 'volta para o catálogo de abandonados.' : 'volta a ficar disponível no catálogo.') +
+        ' Informe o motivo para ' + E(it.solicitacao.nome.split(' ')[0]) + '.</p>' +
         '<label class="field"><span>Motivo da recusa <em>*</em></span><select name="motivo">' +
         '<option>A descrição do solicitante não confere com o item</option>' +
         '<option>Outra pessoa comprovou ser a dona do item</option>' +
         '<option>Solicitação duplicada</option>' +
-        '<option>Outro motivo</option></select></label>',
+        '<option>Outro motivo</option></select></label>' +
+        '<label class="field"><span>Detalhes (obrigatório em "Outro motivo")</span>' +
+        '<input name="motivoOutro" maxlength="140" placeholder="Opcional; obrigatório se escolher Outro motivo"></label>',
       ok: 'Recusar', danger: true,
       onOk: function (box) {
-        LP.store.recusar(it.id, box.querySelector('[name=motivo]').value);
-        LP.toast('Solicitação recusada. O item voltou ao catálogo.', 'info');
+        const motivo = box.querySelector('[name=motivo]').value;
+        const outro = box.querySelector('[name=motivoOutro]').value.trim();
+        if (motivo === 'Outro motivo' && !outro) {
+          LP.toast('Descreva o motivo ao selecionar "Outro motivo".', 'error');
+          return;
+        }
+        const motivoFinal = motivo === 'Outro motivo' ? outro : (outro ? motivo + ' — ' + outro : motivo);
+        LP.store.recusar(it.id, motivoFinal);
+        LP.toast(ehReap ? 'Solicitação recusada. O item voltou para abandonados.' : 'Solicitação recusada. O item voltou ao catálogo.', 'info');
         LP.render();
       }
     });
@@ -147,11 +162,11 @@
         lista.map(function (i) { return '<tr><td class="td-full">' + itemCell(i) + '</td><td data-label="Status">' + LP.statusChip(i.status) + '</td><td class="ta-r td-end"><a class="btn btn-ghost btn-sm" href="#/secretaria/devolucao/' + i.id + '">Selecionar</a></td></tr>'; }).join('') +
         '</tbody></table></div>', '', '#/secretaria/solicitacoes');
     }
-    if (it.status === 'devolvido') {
-      const d = it.devolucao;
-      return layout('solicitacoes', 'Devolução registrada', it.id,
+    if (it.status === 'devolvido' || (it.status === 'destinado' && it.devolucao)) {
+      const d = it.devolucao, ehReapDone = d.tipo === 'reaproveitamento';
+      return layout('solicitacoes', ehReapDone ? 'Entrega registrada' : 'Devolução registrada', it.id,
         '<div class="g-two"><div>' + resumo(it) + '</div><div class="card card-pad done-card">' +
-        '<div class="success-badge">' + I('check', 36) + '</div><h2>' + E(it.nome) + ' foi devolvido</h2>' +
+        '<div class="success-badge">' + I('check', 36) + '</div><h2>' + E(it.nome) + (ehReapDone ? ' foi entregue para reaproveitamento' : ' foi devolvido') + '</h2>' +
         '<dl class="facts"><div><dt>Retirado por</dt><dd>' + E(d.nome) + ' · ' + E(d.matricula) + '</dd></div>' +
         '<div><dt>Conferência</dt><dd>' + E(d.criterio) + '</dd></div>' +
         '<div><dt>Data e hora</dt><dd>' + LP.fmt.dataHora(d.em) + '</dd></div>' +
@@ -159,6 +174,7 @@
         '<a class="btn btn-primary" href="#/secretaria/solicitacoes">Voltar às solicitações</a></div></div>', '', '#/secretaria/solicitacoes');
     }
     const sol = it.solicitacao;
+    const ehReap = !!(sol && sol.tipo === 'reaproveitamento');
     const form = '<form class="card card-pad form" data-form="devolucao" data-id="' + it.id + '" novalidate>' +
       '<h2 class="card-title">Quem está retirando</h2>' +
       (sol ? '<p class="hint">Dados preenchidos a partir da solicitação de ' + E(sol.nome.split(' ')[0]) + '. Ajuste se outra pessoa veio buscar.</p>' : '<p class="hint">Item sem solicitação no site: preencha com os dados de quem está na secretaria.</p>') +
@@ -166,7 +182,7 @@
       '<label class="field"><span>Nome completo <em>*</em></span><input name="nome" value="' + E(sol ? sol.nome : '') + '" required></label>' +
       '<label class="field"><span>Matrícula ou documento <em>*</em></span><input name="matricula" value="' + E(sol ? sol.matricula : '') + '" required></label>' +
       '</div>' +
-      '<fieldset class="field"><legend>Como confirmou que é o dono? <em>*</em></legend>' +
+      '<fieldset class="field"><legend>Como confirmou a entrega? <em>*</em></legend>' +
       '<div class="crit-list">' + st.config.criterios.map(function (c, idx) {
         return '<label class="crit"><input type="radio" name="criterio" value="' + E(c) + '"' + (idx === 0 ? ' checked' : '') + '><span>' + I('check', 16) + E(c) + '</span></label>';
       }).join('') + '</div>' +
@@ -174,9 +190,10 @@
       '<label class="field"><span>Observação</span><textarea name="obs" rows="2" placeholder="Opcional. Ex.: descreveu o adesivo na tampa."></textarea></label>' +
       '<div class="audit">' + I('history', 18) + '<p>Será registrado com <b>data e hora atuais</b> e <b>' + E(st.sessao.nome) + '</b> como gestor responsável.</p></div>' +
       '<p class="form-error" data-error hidden></p>' +
-      '<div class="form-actions"><a class="btn btn-ghost" href="#/secretaria/solicitacoes">Cancelar</a><button class="btn btn-primary" type="submit">' + I('check', 18) + 'Confirmar devolução</button></div>' +
+      '<div class="form-actions"><a class="btn btn-ghost" href="#/secretaria/solicitacoes">Cancelar</a><button class="btn btn-primary" type="submit">' + I('check', 18) + (ehReap ? 'Confirmar entrega' : 'Confirmar devolução') + '</button></div>' +
       '</form>';
-    return layout('solicitacoes', 'Registrar devolução', 'Entrega do item ' + it.id + ' na secretaria',
+    return layout('solicitacoes', ehReap ? 'Registrar entrega' : 'Registrar devolução',
+      (ehReap ? 'Reaproveitamento do item ' : 'Entrega do item ') + it.id + ' na secretaria',
       '<div class="g-two"><div>' + resumo(it) + '</div>' + form + '</div>', '', '#/secretaria/solicitacoes');
   };
 
@@ -201,14 +218,26 @@
   LP.forms.devolucao = function (form) {
     const f = form.elements, err = form.querySelector('[data-error]');
     const crit = form.querySelector('[name=criterio]:checked');
-    if (!f.nome.value.trim() || !f.matricula.value.trim() || !crit) {
+    const nome = f.nome.value.trim(), mat = f.matricula.value.trim(), obs = f.obs.value.trim();
+    if (!nome || !mat || !crit) {
       err.textContent = 'Preencha nome, matrícula e o critério de conferência.';
       err.hidden = false;
       return;
     }
-    LP.store.devolver(form.dataset.id, { nome: f.nome.value.trim(), matricula: f.matricula.value.trim(), criterio: crit.value, obs: f.obs.value.trim() });
-    LP.toast('Devolução registrada. O item saiu do catálogo.');
-    LP.render();
+    err.hidden = true;
+    const it = LP.store.item(form.dataset.id);
+    if (!it) return;
+    const ehReap = !!(it.solicitacao && it.solicitacao.tipo === 'reaproveitamento');
+    LP.confirm({
+      title: ehReap ? 'Confirmar entrega de reaproveitamento?' : 'Confirmar devolução?',
+      body: '<p>O item <b>' + E(it.nome) + '</b> será encerrado para <b>' + E(nome) + '</b> (' + E(mat) + '), conferido por <b>' + E(crit.value) + '</b>. Esta ação não pode ser desfeita.</p>',
+      ok: ehReap ? 'Confirmar entrega' : 'Confirmar devolução',
+      onOk: function () {
+        LP.store.devolver(it.id, { nome: nome, matricula: mat, criterio: crit.value, obs: obs });
+        LP.toast(ehReap ? 'Reaproveitamento registrado. O item saiu do catálogo.' : 'Devolução registrada. O item saiu do catálogo.');
+        LP.render();
+      }
+    });
   };
 
   /* ---------- 8 · Registrar destinação (RF20) ---------- */
@@ -217,25 +246,28 @@
     const st = LP.store.state;
     const aband = st.itens.filter(function (i) { return i.status === 'abandonado'; })
       .sort(function (a, b) { return new Date(a.entrada) - new Date(b.entrada); });
+    const reapEmAberto = st.itens.filter(function (i) {
+      return i.status === 'solicitado' && i.solicitacao && i.solicitacao.statusOrigem === 'abandonado';
+    }).length;
     const destinados = st.itens.filter(function (i) { return i.status === 'destinado'; })
       .sort(function (a, b) { return new Date(b.destinacao.em) - new Date(a.destinacao.em); });
     const sel = (p.id && LP.store.item(p.id)) || aband[0];
+    if (sel && sel.id !== LP.gui.destSelId) {
+      LP.gui.destSelId = sel.id;
+      LP.gui.destTipo = null;
+    }
 
     const lista = '<div class="card pick-list"><div class="card-head"><h2 class="card-title">Abandonados</h2><span class="chip st-old">' + aband.length + '</span></div>' +
       (aband.length ? '<div class="pick-row">' + aband.map(function (i) {
-        const n = (st.interesses[i.id] || []).length;
         return '<a class="pick' + (sel && sel.id === i.id ? ' on' : '') + '" href="#/secretaria/destinacao/' + i.id + '">' + LP.thumb(i, 'sm') +
-          '<div><strong>' + E(i.nome) + '</strong><span>' + i.id + ' · venceu ' + LP.fmt.data(LP.dataLimite(i)) + '</span>' +
-          (n ? '<span class="pick-int">' + I('heart', 12) + n + (n === 1 ? ' interessado' : ' interessados') + '</span>' : '') + '</div></a>';
+          '<div><strong>' + E(i.nome) + '</strong><span>' + i.id + ' · venceu ' + LP.fmt.data(LP.dataLimite(i)) + '</span></div></a>';
       }).join('') + '</div>' : '<p class="muted card-pad">Nenhum item aguardando destino.</p>') +
       '</div>';
 
     let form = '';
     if (sel && sel.status === 'abandonado') {
-      const ints = st.interesses[sel.id] || [];
       const hoje = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-      const tipo = LP.gui.destTipo || (ints.length ? 'reaproveitamento' : 'doacao');
-      const destPadrao = tipo === 'reaproveitamento' && ints.length ? ints[0].nome + ' · ' + ints[0].matricula : '';
+      const tipo = LP.gui.destTipo || 'doacao';
       form = '<form class="card card-pad form" data-form="destinacao" data-id="' + sel.id + '" novalidate>' +
         '<div class="sel-head">' + LP.thumb(sel, 'md', { zoomable: true }) + '<div><span class="eyebrow">' + sel.id + '</span><h2>' + E(sel.nome) + '</h2>' +
         '<p class="muted">' + E(sel.descricao) + '</p></div></div>' +
@@ -245,15 +277,9 @@
           return '<label class="dest dest-' + k + '"><input type="radio" name="tipo" value="' + k + '" data-input="dest-tipo"' + (tipo === k ? ' checked' : '') + '>' +
             '<span>' + I(d.icon, 26) + '<strong>' + d.nome + '</strong><small>' + d.desc + '</small></span></label>';
         }).join('') + '</div></fieldset>' +
-        (ints.length && tipo === 'reaproveitamento' ? '<div class="tip">' + I('heart', 18) + '<p><b>' + ints.length + (ints.length === 1 ? ' pessoa demonstrou' : ' pessoas demonstraram') + ' interesse</b> pelo site: ' +
-          ints.map(function (x) { return E(x.nome); }).join(', ') + '.</p></div>' : '') +
         '<div class="grid-2">' +
         (tipo !== 'descarte' ? '<label class="field"><span>' + (tipo === 'doacao' ? 'Instituição' : 'Quem recebe') + ' <em>*</em></span><input name="destinatario"' +
-          (tipo === 'reaproveitamento' && ints.length ? ' list="destinatarios"' : '') +
-          ' placeholder="' + (tipo === 'doacao' ? 'Nome da instituição' : 'Nome e matrícula') + '" value="' + E(destPadrao) + '" required>' +
-          (tipo === 'reaproveitamento' && ints.length ? '<datalist id="destinatarios">' +
-            ints.map(function (x) { return '<option value="' + E(x.nome + ' · ' + x.matricula) + '">'; }).join('') + '</datalist>' : '') +
-          '</label>' : '') +
+          ' placeholder="' + (tipo === 'doacao' ? 'Nome da instituição' : 'Nome e matrícula') + '" required></label>' : '') +
         '<label class="field"><span>Data <em>*</em></span><input type="date" name="data" value="' + hoje + '" max="' + hoje + '" required></label>' +
         '</div>' +
         '<label class="field"><span>Justificativa <em>*</em></span><textarea name="justificativa" rows="3" placeholder="' +
@@ -266,6 +292,11 @@
       form = '<div class="card empty"><img src="assets/mascote.webp" alt="" width="96" height="96"><h3>Tudo em dia</h3><p>Não há itens abandonados esperando destino.</p></div>';
     }
 
+    const avisoReap = reapEmAberto
+      ? '<div class="tip">' + I('recycle', 18) + '<p><b>' + reapEmAberto + (reapEmAberto === 1 ? ' item abandonado tem solicitação' : ' itens abandonados têm solicitações') +
+        ' de reaproveitamento em aberto.</b> Acompanhe em <a class="link-btn" href="#/secretaria/solicitacoes">Solicitações</a>.</p></div>'
+      : '';
+
     const hist = destinados.length ? '<div class="card"><div class="card-head"><h2 class="card-title">Destinações registradas</h2></div><table class="table table-cards">' +
       '<thead><tr><th>Item</th><th>Destino</th><th>Para</th><th>Data</th><th>Justificativa</th></tr></thead><tbody>' +
       destinados.map(function (i) {
@@ -274,7 +305,7 @@
       }).join('') + '</tbody></table></div>' : '';
 
     return layout('destinacao', 'Registrar destinação', 'Itens com prazo de ' + st.config.prazoDias + ' dias vencido',
-      '<div class="g-split">' + lista + form + '</div>' + hist);
+      avisoReap + '<div class="g-split">' + lista + form + '</div>' + hist);
   };
 
   LP.inputs['dest-tipo'] = function (el) { LP.gui.destTipo = el.value; LP.render(); };
@@ -283,31 +314,64 @@
     const f = form.elements, err = form.querySelector('[data-error]');
     const tipo = (form.querySelector('[name=tipo]:checked') || {}).value;
     const dest = f.destinatario ? f.destinatario.value.trim() : '';
-    if (!tipo || !f.justificativa.value.trim() || !f.data.value || (tipo !== 'descarte' && !dest)) {
+    const just = f.justificativa.value.trim();
+    const dataVal = f.data.value;
+    if (!tipo || !just || !dataVal || (tipo !== 'descarte' && !dest)) {
       err.textContent = 'Preencha o destino, ' + (tipo !== 'descarte' ? 'quem recebe, ' : '') + 'a data e a justificativa.';
       err.hidden = false;
       return;
     }
-    LP.store.destinar(form.dataset.id, { tipo: tipo, destinatario: dest, justificativa: f.justificativa.value.trim(), data: new Date(f.data.value + 'T12:00:00').toISOString() });
-    LP.gui.destTipo = null;
-    LP.toast('Destinação registrada: ' + LP.DESTINOS[tipo].nome.toLowerCase() + '.');
-    LP.go('#/secretaria/destinacao');
+    err.hidden = true;
+    const it = LP.store.item(form.dataset.id);
+    if (!it) return;
+    const destinoNome = LP.DESTINOS[tipo].nome;
+    LP.confirm({
+      title: tipo === 'descarte' ? 'Confirmar descarte do item?' : 'Confirmar destinação?',
+      body: '<p>O item <b>' + E(it.nome) + '</b> (' + E(it.id) + ') será encerrado como <b>' + E(destinoNome) + '</b>' +
+        (dest ? ' para <b>' + E(dest) + '</b>' : '') + ' em ' + LP.fmt.data(dataVal + 'T12:00:00') + '.</p>' +
+        '<p class="muted">Justificativa: ' + E(just) + '. Esta ação não pode ser desfeita.</p>',
+      ok: tipo === 'descarte' ? 'Confirmar descarte' : 'Confirmar destinação',
+      danger: tipo === 'descarte',
+      onOk: function () {
+        LP.store.destinar(it.id, { tipo: tipo, destinatario: dest, justificativa: just, data: new Date(dataVal + 'T12:00:00').toISOString() });
+        LP.gui.destTipo = null;
+        LP.gui.destSelId = null;
+        LP.toast('Destinação registrada: ' + destinoNome.toLowerCase() + '.');
+        LP.go('#/secretaria/destinacao');
+      }
+    });
   };
 
   /* ---------- Itens (painel geral, RF05/RF21) ---------- */
   LP.views.g_itens = function () {
     const g = guard(); if (g) return g;
     const st = LP.store.state, gui = LP.gui, q = gui.busca.toLowerCase();
+    const limitePeriodo = gui.filtroPeriodo ? Date.now() - Number(gui.filtroPeriodo) * LP.DAY : 0;
     const contagem = {};
     st.itens.forEach(function (i) { contagem[i.status] = (contagem[i.status] || 0) + 1; });
-    const itens = st.itens.filter(function (i) { return !gui.filtroStatus || i.status === gui.filtroStatus; })
-      .filter(function (i) { return !q || (i.nome + ' ' + i.id + ' ' + i.local).toLowerCase().indexOf(q) >= 0; })
+    const itens = st.itens
+      .filter(function (i) { return !gui.filtroStatus || i.status === gui.filtroStatus; })
+      .filter(function (i) { return !gui.filtroCat || i.categoria === gui.filtroCat; })
+      .filter(function (i) { return !limitePeriodo || new Date(i.entrada).getTime() >= limitePeriodo; })
+      .filter(function (i) { return !q || (i.nome + ' ' + i.id + ' ' + i.local + ' ' + LP.categoria(i.categoria).nome).toLowerCase().indexOf(q) >= 0; })
       .sort(function (a, b) { return new Date(b.entrada) - new Date(a.entrada); });
+    const temFiltro = !!(gui.filtroStatus || gui.filtroCat || gui.filtroPeriodo || gui.busca);
     const filtros = '<div class="seg">' + [['', 'Todos', st.itens.length]].concat(Object.keys(LP.STATUS).map(function (k) { return [k, LP.STATUS[k].nome, contagem[k] || 0]; })).map(function (f) {
       return '<button type="button" class="seg-btn' + (gui.filtroStatus === f[0] ? ' on' : '') + '" data-action="g-filtro" data-status="' + f[0] + '">' + f[1] + ' <b>' + f[2] + '</b></button>';
     }).join('') + '</div>';
-    const table = '<div class="card"><div class="card-head">' + filtros +
-      '<label class="search search-sm">' + I('search', 18) + '<input type="search" placeholder="Buscar por nome, código ou local" value="' + E(gui.busca) + '" data-input="g-busca"></label></div>' +
+    const filtrosSec = '<div class="g-filters-bar">' +
+      '<select class="g-filter-select" data-input="g-cat" aria-label="Filtrar por categoria"><option value="">Todas as categorias</option>' +
+      LP.categorias().map(function (c) {
+        return '<option value="' + E(c.id) + '"' + (gui.filtroCat === c.id ? ' selected' : '') + '>' + E(c.nome) + '</option>';
+      }).join('') + '</select>' +
+      '<select class="g-filter-select" data-input="g-periodo" aria-label="Filtrar por período">' +
+      [['', 'Qualquer período'], ['7', 'Últimos 7 dias'], ['30', 'Últimos 30 dias'], ['90', 'Últimos 90 dias'], ['180', 'Últimos 180 dias']].map(function (p) {
+        return '<option value="' + p[0] + '"' + (gui.filtroPeriodo === p[0] ? ' selected' : '') + '>' + p[1] + '</option>';
+      }).join('') + '</select>' +
+      '<label class="search search-sm">' + I('search', 18) + '<input type="search" placeholder="Buscar por nome, código ou local" value="' + E(gui.busca) + '" data-input="g-busca"></label>' +
+      (temFiltro ? '<button type="button" class="link-btn" data-action="g-limpar-filtros">Limpar filtros</button>' : '') +
+      '</div>';
+    const table = '<div class="card"><div class="card-head">' + filtros + filtrosSec + '</div>' +
       '<table class="table table-cards"><thead><tr><th>Item</th><th>Status</th><th>Local</th><th>Entrada</th><th>Data limite</th><th></th></tr></thead><tbody>' +
       itens.map(function (i) {
         const dias = LP.diasRestantes(i);
@@ -317,9 +381,10 @@
         const acoes = [];
         if (i.status === 'solicitado' || i.status === 'disponivel') acoes.push('<a class="btn btn-ghost btn-sm" href="#/secretaria/devolucao/' + i.id + '">Devolver</a>');
         if (i.status === 'abandonado') acoes.push('<a class="btn btn-ghost btn-sm" href="#/secretaria/destinacao/' + i.id + '">Destinar</a>');
+        if (i.status === 'devolvido' || i.status === 'destinado') acoes.push('<a class="btn btn-ghost btn-sm" href="#/secretaria/item/' + i.id + '">' + I('history', 15) + 'Histórico</a>');
         acoes.push('<a class="btn btn-ghost btn-sm" href="#/secretaria/editar/' + i.id + '">' + I('edit', 15) + 'Editar</a>');
         acoes.push('<button type="button" class="btn btn-ghost btn-sm btn-danger-ghost" data-action="remover-item" data-id="' + i.id + '">' + I('trash', 15) + 'Remover</button>');
-        return '<tr><td class="td-full">' + itemCell(i) + '</td><td data-label="Status">' + LP.statusChip(i.status) + '</td><td data-label="Local" class="td-wrap">' + E(i.local) + '</td><td data-label="Entrada">' + LP.fmt.data(i.entrada) + '</td><td data-label="Data limite">' + limite + '</td><td class="ta-r td-full"><div class="row-actions">' + acoes.join('') + '</div></td></tr>';
+        return '<tr><td class="td-full"><a class="cell-link" href="#/secretaria/item/' + i.id + '">' + itemCell(i) + '</a></td><td data-label="Status">' + LP.statusChip(i.status) + '</td><td data-label="Local" class="td-wrap">' + E(i.local) + '</td><td data-label="Entrada">' + LP.fmt.data(i.entrada) + '</td><td data-label="Data limite">' + limite + '</td><td class="ta-r td-full"><div class="row-actions">' + acoes.join('') + '</div></td></tr>';
       }).join('') +
       (itens.length ? '' : '<tr><td colspan="6" class="muted ta-c td-full">Nenhum item com esses filtros.</td></tr>') +
       '</tbody></table></div>';
@@ -327,7 +392,82 @@
       '<a class="btn btn-primary" href="#/cadastrar">' + I('plus', 18) + 'Cadastrar item</a>');
   };
   LP.actions['g-filtro'] = function (el) { LP.gui.filtroStatus = el.dataset.status; LP.render(); };
+  LP.inputs['g-cat'] = function (el) { LP.gui.filtroCat = el.value; LP.render(); };
+  LP.inputs['g-periodo'] = function (el) { LP.gui.filtroPeriodo = el.value; LP.render(); };
   LP.inputs['g-busca'] = function (el) { LP.gui.busca = el.value; LP.render({ keepFocus: '[data-input="g-busca"]' }); };
+  LP.actions['g-limpar-filtros'] = function () { Object.assign(LP.gui, { filtroStatus: '', filtroCat: '', filtroPeriodo: '', busca: '' }); LP.render(); };
+
+  /* ---------- Detalhe e histórico do item para o gestor (RF21) ---------- */
+  LP.views.g_item = function (p) {
+    const g = guard(); if (g) return g;
+    const it = p.id && LP.store.item(p.id);
+    if (!it) {
+      return layout('itens', 'Item não encontrado', '',
+        '<div class="card empty"><img src="assets/mascote.webp" alt="" width="96" height="96"><h3>Cadastro não encontrado</h3><p>Esse item pode ter sido removido.</p><a class="btn btn-primary" href="#/secretaria/itens">Voltar aos itens</a></div>',
+        '', '#/secretaria/itens');
+    }
+    const blocos = [];
+    blocos.push('<div class="card card-pad"><h2 class="card-title">Entrada</h2><dl class="facts facts-compact">' +
+      '<div><dt>Data e hora</dt><dd>' + LP.fmt.dataHora(it.entrada) + '</dd></div>' +
+      '<div><dt>Cadastrado por</dt><dd>' + E(it.cadastradoPor.nome) + ' · ' + E(it.cadastradoPor.matricula) + '</dd></div>' +
+      '<div><dt>Achado em</dt><dd>' + E(it.local) + ', ' + LP.fmt.dataHora(it.achadoEm) + '</dd></div>' +
+      '</dl></div>');
+
+    if (it.status === 'solicitado' && it.solicitacao) {
+      const sol = it.solicitacao;
+      blocos.push('<div class="card card-pad"><h2 class="card-title">Solicitação ativa</h2><dl class="facts facts-compact">' +
+        '<div><dt>Tipo</dt><dd>' + (sol.tipo === 'reaproveitamento' ? 'Reaproveitamento' : 'Retirada') + '</dd></div>' +
+        '<div><dt>Solicitante</dt><dd>' + E(sol.nome) + ' · ' + E(sol.matricula) + '</dd></div>' +
+        (sol.email ? '<div><dt>E-mail</dt><dd>' + E(sol.email) + '</dd></div>' : '') +
+        '<div><dt>Pedido em</dt><dd>' + LP.fmt.dataHora(sol.em) + '</dd></div>' +
+        '<div><dt>Situação</dt><dd>' + (sol.estado === 'aprovada' ? 'Aprovada' : 'Pendente') + '</dd></div>' +
+        '</dl><div class="form-actions mt"><a class="btn btn-ghost btn-sm" href="#/secretaria/solicitacoes">Abrir solicitações</a></div></div>');
+    }
+
+    if (it.devolucao) {
+      const d = it.devolucao;
+      blocos.push('<div class="card card-pad"><h2 class="card-title">' + (d.tipo === 'reaproveitamento' ? 'Entrega de reaproveitamento' : 'Devolução registrada') + '</h2><dl class="facts facts-compact">' +
+        '<div><dt>Retirado por</dt><dd>' + E(d.nome) + ' · ' + E(d.matricula) + '</dd></div>' +
+        '<div><dt>Critério</dt><dd>' + E(d.criterio) + '</dd></div>' +
+        (d.obs ? '<div><dt>Observação</dt><dd>' + E(d.obs) + '</dd></div>' : '') +
+        '<div><dt>Data e hora</dt><dd>' + LP.fmt.dataHora(d.em) + '</dd></div>' +
+        '<div><dt>Gestor</dt><dd>' + E(d.gestor) + '</dd></div>' +
+        '</dl></div>');
+    }
+
+    if (it.destinacao) {
+      const dst = it.destinacao;
+      blocos.push('<div class="card card-pad"><h2 class="card-title">Destinação final</h2><dl class="facts facts-compact">' +
+        '<div><dt>Destino</dt><dd>' + E(LP.DESTINOS[dst.tipo].nome) + '</dd></div>' +
+        (dst.destinatario ? '<div><dt>Para</dt><dd>' + E(dst.destinatario) + '</dd></div>' : '') +
+        '<div><dt>Data</dt><dd>' + LP.fmt.data(dst.em) + '</dd></div>' +
+        '<div><dt>Justificativa</dt><dd>' + E(dst.justificativa) + '</dd></div>' +
+        '<div><dt>Gestor</dt><dd>' + E(dst.gestor) + '</dd></div>' +
+        '</dl></div>');
+    }
+
+    if (Array.isArray(it.historicoRecusas) && it.historicoRecusas.length) {
+      blocos.push('<div class="card card-pad"><h2 class="card-title">Recusas anteriores</h2><ul class="editable">' +
+        it.historicoRecusas.slice().reverse().map(function (r) {
+          return '<li><div><strong>' + E(r.nome) + ' (' + E(r.matricula) + ')</strong><span class="sub">' +
+            LP.fmt.dataHora(r.recusadaEm || r.em) + ' · ' + E(r.motivo) + '</span></div></li>';
+        }).join('') + '</ul></div>');
+    }
+
+    const acoes = ['<a class="btn btn-ghost" href="#/secretaria/editar/' + it.id + '">' + I('edit', 16) + 'Editar</a>'];
+    if (it.status === 'solicitado' || it.status === 'disponivel') {
+      acoes.push('<a class="btn btn-primary" href="#/secretaria/devolucao/' + it.id + '">' + I('hand', 16) + 'Registrar entrega</a>');
+    } else if (it.status === 'abandonado') {
+      acoes.push('<a class="btn btn-primary" href="#/secretaria/destinacao/' + it.id + '">' + I('box', 16) + 'Destinar</a>');
+    }
+    acoes.push('<button type="button" class="btn btn-ghost btn-danger-ghost" data-action="remover-item" data-id="' + it.id + '">' + I('trash', 16) + 'Remover cadastro</button>');
+
+    const painel = '<div class="form">' + blocos.join('') +
+      '<div class="card card-pad"><h2 class="card-title">Ações</h2><div class="form-actions mt">' + acoes.join('') + '</div></div></div>';
+
+    return layout('itens', it.id + ' · ' + E(it.nome), 'Registro de movimentação e histórico',
+      '<div class="g-two"><div>' + resumo(it) + '</div>' + painel + '</div>', '', '#/secretaria/itens');
+  };
 
   /* ---------- Editar / Remover item (RF06, RF02) ---------- */
   LP.editDraft = LP.editDraft || {};
@@ -378,11 +518,11 @@
         '<span class="thumb-zoom-hint" aria-hidden="true">' + I('zoomIn', 15) + '<span>Ampliar</span></span>' +
         '</button>' +
         '<div class="photo-preview-bar"><div class="photo-preview-actions">' +
-        '<label class="btn btn-ghost btn-sm photo-change-btn">' + I('camera', 15) + 'Trocar<input type="file" accept="image/*" data-input="edit-foto" class="sr-only"></label>' +
+        '<label class="btn btn-ghost btn-sm photo-change-btn">' + I('camera', 15) + 'Trocar<input type="file" accept="image/jpeg,image/png,image/webp" data-input="edit-foto" class="sr-only"></label>' +
         '<button type="button" class="btn btn-ghost btn-sm photo-remove-btn" data-action="edit-remover-foto">' + I('trash', 15) + 'Remover</button>' +
         '</div></div></div>'
-      : '<label class="photo-drop">' + I('camera', 30) + '<strong>Adicionar foto</strong><span>Opcional · JPG, PNG ou WebP</span>' +
-        '<input type="file" accept="image/*" data-input="edit-foto" class="sr-only"></label>';
+      : '<label class="photo-drop">' + I('camera', 30) + '<strong>Adicionar foto</strong><span>Opcional · JPG, PNG ou WebP até 13 MB</span>' +
+        '<input type="file" accept="image/jpeg,image/png,image/webp" data-input="edit-foto" class="sr-only"></label>';
 
     const form = '<form class="card card-pad form" data-form="editar-item" data-id="' + it.id + '" novalidate>' +
       '<h2 class="card-title">Dados do cadastro</h2>' +
