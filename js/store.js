@@ -62,6 +62,10 @@
     } catch (e) {
       state = fresh();
     }
+    if (!state.config) state.config = JSON.parse(JSON.stringify(LP.CONFIG_PADRAO));
+    if (!Array.isArray(state.config.categorias) || !state.config.categorias.length) {
+      state.config.categorias = JSON.parse(JSON.stringify(LP.CATEGORIAS));
+    }
     verificarPrazos();
   }
 
@@ -92,8 +96,19 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   };
 
+  LP.categorias = function () {
+    return (state && state.config && state.config.categorias) || LP.CATEGORIAS;
+  };
+
+  LP.catIcon = function (id) {
+    return LP.hasIcon && LP.hasIcon('cat_' + id) ? 'cat_' + id : 'tag';
+  };
+
   LP.categoria = function (id) {
-    return LP.CATEGORIAS.find(function (c) { return c.id === id; }) || LP.CATEGORIAS[LP.CATEGORIAS.length - 1];
+    const lista = LP.categorias();
+    return lista.find(function (c) { return c.id === id; }) ||
+      lista.find(function (c) { return c.id === 'outros'; }) ||
+      lista[lista.length - 1];
   };
 
   LP.dataLimite = function (item) {
@@ -129,6 +144,20 @@
 
   function pushLog(item, acao, de, para, quem) {
     item.log.push({ acao: acao, de: de, para: para, quem: quem, em: new Date().toISOString() });
+  }
+
+  function isGestor() {
+    return !!(state.sessao && state.sessao.perfil === 'gestor');
+  }
+
+  function slugCategoria(nome) {
+    const base = nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'cat';
+    const existe = function (id) { return state.config.categorias.some(function (c) { return c.id === id; }); };
+    if (!existe(base)) return base;
+    let i = 2;
+    while (existe(base + '-' + i)) i++;
+    return base + '-' + i;
   }
 
   LP.store = {
@@ -260,6 +289,82 @@
     salvarConfig: function (patch) {
       Object.assign(state.config, patch);
       save();
+    },
+
+    /* RF05: categorias editáveis pelo gestor */
+    adicionarCategoria: function (nome) {
+      if (!isGestor()) return { ok: false, error: 'Apenas o gestor pode editar categorias.' };
+      const limpo = String(nome || '').trim();
+      if (!limpo) return { ok: false, error: 'Informe o nome da categoria.' };
+      if (state.config.categorias.some(function (c) { return c.nome.toLowerCase() === limpo.toLowerCase(); })) {
+        return { ok: false, error: 'Já existe uma categoria com esse nome.' };
+      }
+      const paleta = LP.CAT_PALETA || [{ cor: '#ECEFEA', tinta: '#4F5E53' }];
+      const tom = paleta[state.config.categorias.length % paleta.length];
+      const cat = { id: slugCategoria(limpo), nome: limpo, cor: tom.cor, tinta: tom.tinta };
+      const idxOutros = state.config.categorias.findIndex(function (c) { return c.id === 'outros'; });
+      if (idxOutros >= 0) state.config.categorias.splice(idxOutros, 0, cat);
+      else state.config.categorias.push(cat);
+      save();
+      return { ok: true, cat: cat };
+    },
+
+    renomearCategoria: function (id, novoNome) {
+      if (!isGestor()) return { ok: false, error: 'Apenas o gestor pode editar categorias.' };
+      const limpo = String(novoNome || '').trim();
+      if (!limpo) return { ok: false, error: 'Informe o nome da categoria.' };
+      const cat = state.config.categorias.find(function (c) { return c.id === id; });
+      if (!cat) return { ok: false, error: 'Categoria não encontrada.' };
+      if (state.config.categorias.some(function (c) { return c.id !== id && c.nome.toLowerCase() === limpo.toLowerCase(); })) {
+        return { ok: false, error: 'Já existe uma categoria com esse nome.' };
+      }
+      cat.nome = limpo;
+      save();
+      return { ok: true, cat: cat };
+    },
+
+    removerCategoria: function (id) {
+      if (!isGestor()) return { ok: false, error: 'Apenas o gestor pode remover categorias.' };
+      if (id === 'outros' || state.config.categorias.length <= 1) {
+        return { ok: false, error: 'A categoria Outros é padrão e não pode ser removida.' };
+      }
+      const idx = state.config.categorias.findIndex(function (c) { return c.id === id; });
+      if (idx < 0) return { ok: false, error: 'Categoria não encontrada.' };
+      state.config.categorias.splice(idx, 1);
+      let movidos = 0;
+      state.itens.forEach(function (it) {
+        if (it.categoria === id) { it.categoria = 'outros'; movidos++; }
+      });
+      if (LP.ui && LP.ui.cat === id) LP.ui.cat = '';
+      save();
+      return { ok: true, movidos: movidos };
+    },
+
+    /* RF06 + RF02: edição e remoção de item restritas ao gestor */
+    editarItem: function (id, dados) {
+      if (!isGestor()) return null;
+      const it = find(id);
+      if (!it) return null;
+      it.nome = dados.nome;
+      it.categoria = dados.categoria;
+      it.descricao = dados.descricao;
+      it.local = dados.local;
+      it.achadoEm = dados.achadoEm;
+      it.sensivel = !!dados.sensivel;
+      if (dados.foto !== undefined) it.foto = dados.foto || null;
+      pushLog(it, 'Cadastro editado', STATUS[it.status].nome, STATUS[it.status].nome, state.sessao.nome);
+      save();
+      return it;
+    },
+
+    removerItem: function (id) {
+      if (!isGestor()) return false;
+      const idx = state.itens.findIndex(function (i) { return i.id === id; });
+      if (idx < 0) return false;
+      state.itens.splice(idx, 1);
+      delete state.interesses[id];
+      save();
+      return true;
     },
 
     save: save

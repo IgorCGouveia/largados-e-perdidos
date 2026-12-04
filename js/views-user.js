@@ -1,7 +1,7 @@
 /* Telas do usuário (celular): 1 Login · 2 Catálogo · 3 Detalhe e retirada · 4 Cadastrar · 5 Abandonados */
 (function (LP) {
   const I = LP.icon, E = LP.esc;
-  LP.ui = LP.ui || { q: '', cat: '', local: '', periodo: '', filtrosAbertos: false };
+  LP.ui = LP.ui || { q: '', cat: '', local: '', periodo: '', filtrosAbertos: false, mostrarCodigo: false };
   LP.views = LP.views || {};
   LP.actions = LP.actions || {};
 
@@ -27,7 +27,7 @@
       }
       return '<div class="' + cls + '"><img src="' + E(item.foto) + '" alt="Foto: ' + E(item.nome) + '"></div>';
     }
-    return '<div class="' + cls + '" style="--tile:' + c.cor + ';--ink-tile:' + c.tinta + '">' + I('cat_' + c.id, size === 'lg' ? 64 : size === 'sm' ? 22 : 30) + '</div>';
+    return '<div class="' + cls + '" style="--tile:' + c.cor + ';--ink-tile:' + c.tinta + '">' + I(LP.catIcon(c.id), size === 'lg' ? 64 : size === 'sm' ? 22 : 30) + '</div>';
   };
 
   function header(title, opts) {
@@ -70,12 +70,13 @@
       }).join('') + '</optgroup>';
     }).join('');
   }
+  LP.opcoesLocais = opcoesLocais;
 
   function itemCard(it) {
     const c = LP.categoria(it.categoria);
     return '<a class="item-card" href="#/item/' + it.id + '">' + LP.thumb(it, 'md') +
       '<div class="item-card-body">' +
-      '<div class="item-card-top"><span class="cat-label" style="--ink-tile:' + c.tinta + '">' + c.nome + '</span>' + LP.statusChip(it.status) + '</div>' +
+      '<div class="item-card-top"><div class="item-card-kicker">' + (LP.ui.mostrarCodigo ? '<span class="item-code">' + E(it.id) + '</span>' : '') + '<span class="cat-label" style="--ink-tile:' + c.tinta + '">' + E(c.nome) + '</span></div>' + LP.statusChip(it.status) + '</div>' +
       '<h3>' + E(it.nome) + '</h3>' +
       '<p class="meta">' + I('pin', 14) + E(it.local) + '</p>' +
       '<p class="meta">' + I('calendar', 14) + 'Achado ' + LP.fmt.relativo(it.achadoEm) + '</p>' +
@@ -106,7 +107,7 @@
         '<h2>Entrar</h2>' +
         '<p class="hint">Use seu e-mail institucional da UFPB.</p>' +
         '<label class="field"><span>E-mail institucional</span>' +
-        '<input type="email" name="email" autocomplete="username" placeholder="nome@academico.ufpb.br" value="' + E(LP.ui.ultimoEmail || '') + '" required></label>' +
+        '<input type="email" name="email" autocomplete="username" placeholder="nome@ufpb.br" value="' + E(LP.ui.ultimoEmail || '') + '" required></label>' +
         '<label class="field"><span>Senha</span>' +
         '<input type="password" name="senha" autocomplete="current-password" required></label>' +
         '<p class="form-error" data-error hidden></p>' +
@@ -137,7 +138,7 @@
     const senha = form.senha.value;
     const err = form.querySelector('[data-error]');
     function erro(msg, campo) { err.textContent = msg; err.hidden = false; if (campo) campo.focus(); }
-    if (!/^[^\s@]+@academico\.ufpb\.br$/.test(email)) return erro('Use um e-mail @academico.ufpb.br.', form.email);
+    if (!/^[^\s@]+@(?:[a-z0-9-]+\.)*ufpb\.br$/.test(email)) return erro('Use um e-mail institucional @ufpb.br (ex.: @academico.ufpb.br ou @ci.ufpb.br).', form.email);
     if (!senha) return erro('Informe sua senha.', form.senha);
     LP.ui.ultimoEmail = email;
     if (!LP.store.conta(email)) {
@@ -193,7 +194,7 @@
   LP.views.catalogo = function () {
     const ui = LP.ui, s = LP.store.state.sessao;
     const ativos = (ui.local ? 1 : 0) + (ui.periodo ? 1 : 0);
-    const chips = [['', 'Todos']].concat(LP.CATEGORIAS.map(function (c) { return [c.id, c.nome]; }));
+    const chips = [['', 'Todos']].concat(LP.categorias().map(function (c) { return [c.id, c.nome]; }));
     const body = header('Achados no CI', {
       sub: s ? 'Olá, ' + E(s.nome.split(' ')[0]) + '!' : 'Catálogo público',
       right: s ? '' : '<a class="btn btn-lime btn-sm" href="#/login">Entrar</a>'
@@ -211,9 +212,10 @@
       [['', 'Qualquer data'], ['7', 'Últimos 7 dias'], ['30', 'Últimos 30 dias'], ['90', 'Últimos 90 dias']].map(function (p) {
         return '<option value="' + p[0] + '"' + (ui.periodo === p[0] ? ' selected' : '') + '>' + p[1] + '</option>';
       }).join('') + '</select></label>' +
+      '<label class="filter-toggle"><input type="checkbox" data-input="mostrar-codigo"' + (ui.mostrarCodigo ? ' checked' : '') + '><span>Mostrar código do item nos cartões</span></label>' +
       '</div>' +
       '<div class="chip-scroll" role="tablist" aria-label="Categorias">' + chips.map(function (c) {
-        return '<button type="button" role="tab" class="cat-chip' + (ui.cat === c[0] ? ' on' : '') + '" aria-selected="' + (ui.cat === c[0]) + '" data-action="set-cat" data-cat="' + c[0] + '">' + c[1] + '</button>';
+        return '<button type="button" role="tab" class="cat-chip' + (ui.cat === c[0] ? ' on' : '') + '" aria-selected="' + (ui.cat === c[0]) + '" data-action="set-cat" data-cat="' + E(c[0]) + '">' + E(c[1]) + '</button>';
       }).join('') + '</div>' +
       '<div data-region="lista">' + catalogoLista() + '</div>' +
       '</div>';
@@ -224,6 +226,7 @@
   LP.inputs.q = function (el) { LP.ui.q = el.value; LP.refreshRegion('lista', catalogoLista); };
   LP.inputs.local = function (el) { LP.ui.local = el.value; LP.render(); };
   LP.inputs.periodo = function (el) { LP.ui.periodo = el.value; LP.render(); };
+  LP.inputs['mostrar-codigo'] = function (el) { LP.ui.mostrarCodigo = !!el.checked; LP.render(); };
   LP.actions['set-cat'] = function (el) { LP.ui.cat = el.dataset.cat; LP.render(); };
   LP.actions['toggle-filtros'] = function () { LP.ui.filtrosAbertos = !LP.ui.filtrosAbertos; LP.render(); };
   LP.actions['limpar-filtros'] = function () { Object.assign(LP.ui, { q: '', cat: '', local: '', periodo: '' }); LP.render(); };
@@ -258,7 +261,7 @@
         I(tem ? 'check' : 'recycle', 20) + (tem ? 'Interesse registrado' : 'Quero reaproveitar') + '</button>';
     }
 
-    const body = header(E(it.id), { back: voltar, sub: c.nome }) +
+    const body = header(E(it.id), { back: voltar, sub: E(c.nome) }) +
       '<div class="m-body detail">' +
       LP.thumb(it, 'lg') +
       '<div class="detail-head"><h2>' + E(it.nome) + '</h2>' + LP.statusChip(it.status) + '</div>' +
@@ -267,7 +270,7 @@
       '<dl class="facts">' +
       '<div><dt>' + I('pin', 18) + 'Onde foi achado</dt><dd>' + E(it.local) + '</dd></div>' +
       '<div><dt>' + I('calendar', 18) + 'Quando</dt><dd>' + LP.fmt.dataHora(it.achadoEm) + '</dd></div>' +
-      '<div><dt>' + I('tag', 18) + 'Categoria</dt><dd>' + c.nome + '</dd></div>' +
+      '<div><dt>' + I('tag', 18) + 'Categoria</dt><dd>' + E(c.nome) + '</dd></div>' +
       (it.status === 'abandonado'
         ? '<div><dt>' + I('alert', 18) + 'Prazo</dt><dd>Venceu em ' + LP.fmt.data(LP.dataLimite(it)) + '</dd></div>'
         : '<div><dt>' + I('clock', 18) + 'Fica guardado até</dt><dd>' + LP.fmt.data(LP.dataLimite(it)) + (dias <= 7 && dias >= 0 ? ' <span class="chip st-old">' + (dias === 0 ? 'vence hoje' : dias + ' dias') + '</span>' : '') + '</dd></div>') +
@@ -341,9 +344,9 @@
           '<input type="file" accept="image/*" data-input="foto" class="sr-only"></label>') +
       '<label class="field"><span>Nome do item <em>*</em></span><input name="nome" maxlength="60" placeholder="Ex.: Garrafa térmica azul" value="' + E(d.nome || '') + '" required></label>' +
       '<fieldset class="field"><legend>Categoria <em>*</em></legend><div class="cat-grid">' +
-      LP.CATEGORIAS.map(function (c) {
-        return '<label class="cat-opt" style="--tile:' + c.cor + ';--ink-tile:' + c.tinta + '"><input type="radio" name="categoria" value="' + c.id + '"' + (d.categoria === c.id ? ' checked' : '') + ' required>' +
-          '<span>' + I('cat_' + c.id, 22) + c.nome + '</span></label>';
+      LP.categorias().map(function (c) {
+        return '<label class="cat-opt" style="--tile:' + c.cor + ';--ink-tile:' + c.tinta + '"><input type="radio" name="categoria" value="' + E(c.id) + '"' + (d.categoria === c.id ? ' checked' : '') + ' required>' +
+          '<span>' + I(LP.catIcon(c.id), 22) + E(c.nome) + '</span></label>';
       }).join('') + '</div></fieldset>' +
       '<label class="field"><span>Descrição <em>*</em></span><textarea name="descricao" rows="3" maxlength="280" placeholder="Cor, marca, detalhes que ajudam o dono a reconhecer" required>' + E(d.descricao || '') + '</textarea></label>' +
       '<label class="field"><span>Onde achou <em>*</em></span><select name="local" required><option value="">Escolha o local</option>' +
@@ -364,24 +367,19 @@
       sensivel: f.sensivel.checked, categoria: (form.querySelector('[name=categoria]:checked') || {}).value
     });
   }
-  LP.inputs.foto = function (el) {
-    const file = el.files && el.files[0];
+  LP.lerFotoArquivo = function (file, onPreview, onResized, onError) {
     if (!file) return;
     if (file.type && !/^image\//.test(file.type)) {
-      el.value = '';
-      LP.toast('Use um arquivo de imagem (JPG, PNG ou WebP).', 'error');
+      if (onError) onError('Use um arquivo de imagem (JPG, PNG ou WebP).', false);
       return;
     }
-    const form = el.form || el.closest('form');
-    if (form) capturar(form);
     const reader = new FileReader();
     reader.onerror = function () {
-      LP.toast('Não foi possível ler a imagem selecionada.', 'error');
+      if (onError) onError('Não foi possível ler a imagem selecionada.', false);
     };
     reader.onload = function () {
       const dataUrl = reader.result;
-      LP.draft.foto = dataUrl;
-      LP.render();
+      if (onPreview) onPreview(dataUrl);
       const img = new Image();
       img.onload = function () {
         try {
@@ -391,23 +389,40 @@
           cv.height = Math.max(1, Math.round(img.height * k));
           cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
           const resized = cv.toDataURL('image/jpeg', 0.8);
-          if (resized && resized.indexOf('data:image/') === 0) {
-            LP.draft.foto = resized;
-            const previewImg = document.querySelector('.photo-preview-frame img');
-            const previewBtn = document.querySelector('.photo-preview-frame');
-            if (previewImg) previewImg.src = resized;
-            if (previewBtn) previewBtn.dataset.src = resized;
-          }
+          if (resized && resized.indexOf('data:image/') === 0 && onResized) onResized(resized);
         } catch (e) { /* mantém dataUrl original se o canvas falhar */ }
       };
       img.onerror = function () {
-        LP.draft.foto = null;
-        LP.toast('Formato de imagem não suportado pelo navegador. Use JPG, PNG ou WebP.', 'error');
-        LP.render();
+        if (onError) onError('Formato de imagem não suportado pelo navegador. Use JPG, PNG ou WebP.', true);
       };
       img.src = dataUrl;
     };
     reader.readAsDataURL(file);
+  };
+
+  LP.inputs.foto = function (el) {
+    const file = el.files && el.files[0];
+    if (!file) return;
+    const form = el.form || el.closest('form');
+    if (form) capturar(form);
+    LP.lerFotoArquivo(file,
+      function (dataUrl) {
+        LP.draft.foto = dataUrl;
+        LP.render();
+      },
+      function (resized) {
+        LP.draft.foto = resized;
+        const previewImg = document.querySelector('.photo-preview-frame img');
+        const previewBtn = document.querySelector('.photo-preview-frame');
+        if (previewImg) previewImg.src = resized;
+        if (previewBtn) previewBtn.dataset.src = resized;
+      },
+      function (msg, clearPreview) {
+        el.value = '';
+        if (clearPreview) { LP.draft.foto = null; LP.render(); }
+        LP.toast(msg, 'error');
+      }
+    );
   };
   LP.actions['remover-foto'] = function (el) {
     const form = el.closest('form');
@@ -472,7 +487,7 @@
         const c = LP.categoria(it.categoria);
         const tem = LP.store.temInteresse(it.id);
         return '<a class="item-card" href="#/item/' + it.id + '">' + LP.thumb(it, 'md') +
-          '<div class="item-card-body"><div class="item-card-top"><span class="cat-label" style="--ink-tile:' + c.tinta + '">' + c.nome + '</span>' + LP.statusChip(it.status) + '</div>' +
+          '<div class="item-card-body"><div class="item-card-top"><div class="item-card-kicker">' + (LP.ui.mostrarCodigo ? '<span class="item-code">' + E(it.id) + '</span>' : '') + '<span class="cat-label" style="--ink-tile:' + c.tinta + '">' + E(c.nome) + '</span></div>' + LP.statusChip(it.status) + '</div>' +
           '<h3>' + E(it.nome) + '</h3>' +
           '<p class="meta">' + I('alert', 14) + 'Venceu em ' + LP.fmt.data(LP.dataLimite(it)) + '</p>' +
           (tem ? '<p class="meta meta-ok">' + I('check', 14) + 'Você demonstrou interesse</p>' : '<p class="meta">' + I('pin', 14) + E(it.local) + '</p>') +

@@ -21,6 +21,16 @@
     { id: 'outros', nome: 'Outros', cor: '#ECEFEA', tinta: '#4F5E53' }
   ];
 
+  LP.CAT_PALETA = [
+    { cor: '#DDEBFF', tinta: '#2D5FA8' },
+    { cor: '#FFF1D6', tinta: '#9A6512' },
+    { cor: '#F6E3F3', tinta: '#8A3A80' },
+    { cor: '#DDF4F1', tinta: '#1E7A70' },
+    { cor: '#E8F7D6', tinta: '#3C7A1E' },
+    { cor: '#E5E7FF', tinta: '#3B429F' },
+    { cor: '#FFE4E6', tinta: '#A62C46' }
+  ];
+
   LP.LOCAIS_GRUPOS = [
     {
       grupo: 'Subsolo',
@@ -66,6 +76,7 @@
       'Desbloqueou o aparelho'
     ],
     destinatarios: [],
+    categorias: JSON.parse(JSON.stringify(LP.CATEGORIAS)),
     ultimaVerificacao: null
   };
 

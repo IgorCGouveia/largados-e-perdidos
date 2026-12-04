@@ -59,7 +59,7 @@
   }
 
   function itemCell(it) {
-    return '<div class="cell-item">' + LP.thumb(it, 'sm') + '<div><strong>' + E(it.nome) + '</strong><span>' + it.id + ' · ' + LP.categoria(it.categoria).nome + '</span></div></div>';
+    return '<div class="cell-item">' + LP.thumb(it, 'sm') + '<div><strong>' + E(it.nome) + '</strong><span>' + it.id + ' · ' + E(LP.categoria(it.categoria).nome) + '</span></div></div>';
   }
 
   /* ---------- 6 · Solicitações pendentes (RF12, RF13) ---------- */
@@ -187,7 +187,7 @@
       '<p class="detail-desc">' + E(it.descricao) + '</p>' +
       '<dl class="facts facts-compact">' +
       '<div><dt>Código</dt><dd>' + it.id + '</dd></div>' +
-      '<div><dt>Categoria</dt><dd>' + c.nome + '</dd></div>' +
+      '<div><dt>Categoria</dt><dd>' + E(c.nome) + '</dd></div>' +
       '<div><dt>Achado em</dt><dd>' + E(it.local) + ', ' + LP.fmt.data(it.achadoEm) + '</dd></div>' +
       '<div><dt>Cadastrado por</dt><dd>' + E(it.cadastradoPor.nome) + ' · ' + E(it.cadastradoPor.matricula) + '</dd></div>' +
       '<div><dt>Data limite</dt><dd>' + LP.fmt.data(LP.dataLimite(it)) + '</dd></div>' +
@@ -314,10 +314,12 @@
         const limite = i.status === 'disponivel' || i.status === 'solicitado'
           ? LP.fmt.data(LP.dataLimite(i)) + '<span class="sub' + (dias <= 7 ? ' warn-text' : '') + '">' + (dias < 0 ? 'vencido' : dias === 0 ? 'vence hoje' : 'faltam ' + dias + ' dias') + '</span>'
           : '<span class="muted">—</span>';
-        let acao = '';
-        if (i.status === 'solicitado' || i.status === 'disponivel') acao = '<a class="btn btn-ghost btn-sm" href="#/secretaria/devolucao/' + i.id + '">Devolver</a>';
-        if (i.status === 'abandonado') acao = '<a class="btn btn-ghost btn-sm" href="#/secretaria/destinacao/' + i.id + '">Destinar</a>';
-        return '<tr><td class="td-full">' + itemCell(i) + '</td><td data-label="Status">' + LP.statusChip(i.status) + '</td><td data-label="Local" class="td-wrap">' + E(i.local) + '</td><td data-label="Entrada">' + LP.fmt.data(i.entrada) + '</td><td data-label="Data limite">' + limite + '</td><td class="ta-r td-end">' + acao + '</td></tr>';
+        const acoes = [];
+        if (i.status === 'solicitado' || i.status === 'disponivel') acoes.push('<a class="btn btn-ghost btn-sm" href="#/secretaria/devolucao/' + i.id + '">Devolver</a>');
+        if (i.status === 'abandonado') acoes.push('<a class="btn btn-ghost btn-sm" href="#/secretaria/destinacao/' + i.id + '">Destinar</a>');
+        acoes.push('<a class="btn btn-ghost btn-sm" href="#/secretaria/editar/' + i.id + '">' + I('edit', 15) + 'Editar</a>');
+        acoes.push('<button type="button" class="btn btn-ghost btn-sm btn-danger-ghost" data-action="remover-item" data-id="' + i.id + '">' + I('trash', 15) + 'Remover</button>');
+        return '<tr><td class="td-full">' + itemCell(i) + '</td><td data-label="Status">' + LP.statusChip(i.status) + '</td><td data-label="Local" class="td-wrap">' + E(i.local) + '</td><td data-label="Entrada">' + LP.fmt.data(i.entrada) + '</td><td data-label="Data limite">' + limite + '</td><td class="ta-r td-full"><div class="row-actions">' + acoes.join('') + '</div></td></tr>';
       }).join('') +
       (itens.length ? '' : '<tr><td colspan="6" class="muted ta-c td-full">Nenhum item com esses filtros.</td></tr>') +
       '</tbody></table></div>';
@@ -326,6 +328,171 @@
   };
   LP.actions['g-filtro'] = function (el) { LP.gui.filtroStatus = el.dataset.status; LP.render(); };
   LP.inputs['g-busca'] = function (el) { LP.gui.busca = el.value; LP.render({ keepFocus: '[data-input="g-busca"]' }); };
+
+  /* ---------- Editar / Remover item (RF06, RF02) ---------- */
+  LP.editDraft = LP.editDraft || {};
+  function toLocalInput(iso) {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  }
+  function capturarEdit(form) {
+    const f = form.elements;
+    Object.assign(LP.editDraft, {
+      id: form.dataset.id,
+      nome: f.nome.value,
+      descricao: f.descricao.value,
+      local: f.local.value,
+      achadoEm: f.achadoEm.value,
+      sensivel: f.sensivel.checked,
+      categoria: (form.querySelector('[name=categoria]:checked') || {}).value
+    });
+  }
+
+  LP.views.g_editar = function (p) {
+    const g = guard(); if (g) return g;
+    const it = p.id && LP.store.item(p.id);
+    if (!it) {
+      return layout('itens', 'Item não encontrado', '',
+        '<div class="card empty"><img src="assets/mascote.webp" alt="" width="96" height="96"><h3>Cadastro não encontrado</h3><p>Esse item pode ter sido removido.</p><a class="btn btn-primary" href="#/secretaria/itens">Voltar aos itens</a></div>',
+        '', '#/secretaria/itens');
+    }
+    if (LP.editDraft.id !== it.id) {
+      LP.editDraft = {
+        id: it.id,
+        nome: it.nome,
+        categoria: it.categoria,
+        descricao: it.descricao,
+        local: it.local,
+        achadoEm: toLocalInput(it.achadoEm),
+        foto: it.foto || null,
+        sensivel: !!it.sensivel
+      };
+    }
+    const d = LP.editDraft;
+    const agora = toLocalInput(new Date().toISOString());
+    const fotoBloco = d.foto
+      ? '<div class="photo-preview">' +
+        '<button type="button" class="photo-preview-frame" data-action="abrir-foto" data-src="' + E(d.foto) + '" data-title="' + E(d.nome || 'Foto do item') + '" aria-label="Ampliar foto">' +
+        '<img src="' + E(d.foto) + '" alt="Foto atual do item">' +
+        '<span class="thumb-zoom-hint" aria-hidden="true">' + I('zoomIn', 15) + '<span>Ampliar</span></span>' +
+        '</button>' +
+        '<div class="photo-preview-bar"><div class="photo-preview-actions">' +
+        '<label class="btn btn-ghost btn-sm photo-change-btn">' + I('camera', 15) + 'Trocar<input type="file" accept="image/*" data-input="edit-foto" class="sr-only"></label>' +
+        '<button type="button" class="btn btn-ghost btn-sm photo-remove-btn" data-action="edit-remover-foto">' + I('trash', 15) + 'Remover</button>' +
+        '</div></div></div>'
+      : '<label class="photo-drop">' + I('camera', 30) + '<strong>Adicionar foto</strong><span>Opcional · JPG, PNG ou WebP</span>' +
+        '<input type="file" accept="image/*" data-input="edit-foto" class="sr-only"></label>';
+
+    const form = '<form class="card card-pad form" data-form="editar-item" data-id="' + it.id + '" novalidate>' +
+      '<h2 class="card-title">Dados do cadastro</h2>' +
+      fotoBloco +
+      '<label class="field"><span>Nome do item <em>*</em></span><input name="nome" maxlength="60" value="' + E(d.nome || '') + '" required></label>' +
+      '<fieldset class="field"><legend>Categoria <em>*</em></legend><div class="cat-grid">' +
+      LP.categorias().map(function (c) {
+        return '<label class="cat-opt" style="--tile:' + c.cor + ';--ink-tile:' + c.tinta + '"><input type="radio" name="categoria" value="' + E(c.id) + '"' + (d.categoria === c.id ? ' checked' : '') + ' required>' +
+          '<span>' + I(LP.catIcon(c.id), 22) + E(c.nome) + '</span></label>';
+      }).join('') + '</div></fieldset>' +
+      '<label class="field"><span>Descrição <em>*</em></span><textarea name="descricao" rows="3" maxlength="280" required>' + E(d.descricao || '') + '</textarea></label>' +
+      '<div class="grid-2">' +
+      '<label class="field"><span>Onde achou <em>*</em></span><select name="local" required><option value="">Escolha o local</option>' +
+      LP.opcoesLocais(d.local) + '</select></label>' +
+      '<label class="field"><span>Quando achou <em>*</em></span><input type="datetime-local" name="achadoEm" max="' + agora + '" value="' + E(d.achadoEm || agora) + '" required></label>' +
+      '</div>' +
+      '<label class="check"><input type="checkbox" name="sensivel"' + (d.sensivel ? ' checked' : '') + '><span><b>Item de valor ou com dados pessoais</b><small>A foto não aparece no catálogo público, só a descrição.</small></span></label>' +
+      '<div class="audit">' + I('history', 18) + '<p>A edição entra no histórico do item com <b>' + E(LP.store.state.sessao.nome) + '</b> como responsável.</p></div>' +
+      '<p class="form-error" data-error hidden></p>' +
+      '<div class="form-actions">' +
+      '<button type="button" class="btn btn-ghost btn-danger-ghost" data-action="remover-item" data-id="' + it.id + '">' + I('trash', 16) + 'Remover cadastro</button>' +
+      '<a class="btn btn-ghost" href="#/secretaria/itens" data-action="cancelar-editar">Cancelar</a>' +
+      '<button class="btn btn-primary" type="submit">' + I('check', 18) + 'Salvar alterações</button>' +
+      '</div></form>';
+
+    return layout('itens', 'Editar ' + it.id, 'Corrija dados incorretos ou remova um cadastro duplicado',
+      '<div class="g-two"><div>' + resumo(it) + '</div>' + form + '</div>', '', '#/secretaria/itens');
+  };
+
+  LP.inputs['edit-foto'] = function (el) {
+    const file = el.files && el.files[0];
+    if (!file) return;
+    const form = el.form || el.closest('form');
+    if (form) capturarEdit(form);
+    LP.lerFotoArquivo(file,
+      function (dataUrl) {
+        LP.editDraft.foto = dataUrl;
+        LP.render();
+      },
+      function (resized) {
+        LP.editDraft.foto = resized;
+        const previewImg = document.querySelector('.photo-preview-frame img');
+        const previewBtn = document.querySelector('.photo-preview-frame');
+        if (previewImg) previewImg.src = resized;
+        if (previewBtn) previewBtn.dataset.src = resized;
+      },
+      function (msg, clearPreview) {
+        el.value = '';
+        if (clearPreview) { LP.editDraft.foto = null; LP.render(); }
+        LP.toast(msg, 'error');
+      }
+    );
+  };
+  LP.actions['edit-remover-foto'] = function (el) {
+    const form = el.closest('form');
+    if (form) capturarEdit(form);
+    LP.editDraft.foto = null;
+    LP.render();
+  };
+  LP.actions['cancelar-editar'] = function () { LP.editDraft = {}; };
+
+  LP.forms['editar-item'] = function (form) {
+    capturarEdit(form);
+    const d = LP.editDraft, err = form.querySelector('[data-error]');
+    const faltando = [];
+    if (!d.nome || !d.nome.trim()) faltando.push('nome');
+    if (!d.categoria) faltando.push('categoria');
+    if (!d.descricao || !d.descricao.trim()) faltando.push('descrição');
+    if (!d.local) faltando.push('local');
+    if (!d.achadoEm) faltando.push('data');
+    form.querySelectorAll('.invalid').forEach(function (n) { n.classList.remove('invalid'); });
+    if (faltando.length) {
+      err.textContent = 'Falta preencher: ' + faltando.join(', ') + '.';
+      err.hidden = false;
+      ['nome', 'descricao', 'local'].forEach(function (n) { if (!form.elements[n].value.trim()) form.elements[n].classList.add('invalid'); });
+      return;
+    }
+    LP.store.editarItem(form.dataset.id, {
+      nome: d.nome.trim(),
+      categoria: d.categoria,
+      descricao: d.descricao.trim(),
+      local: d.local,
+      achadoEm: new Date(d.achadoEm).toISOString(),
+      foto: d.foto,
+      sensivel: d.sensivel
+    });
+    LP.editDraft = {};
+    LP.toast('Cadastro atualizado.');
+    LP.go('#/secretaria/itens');
+  };
+
+  LP.actions['remover-item'] = function (el) {
+    const it = LP.store.item(el.dataset.id);
+    if (!it) return;
+    const avisoSol = it.status === 'solicitado' && it.solicitacao
+      ? '<div class="notice notice-wait">' + I('info', 18) + '<div><strong>Solicitação ativa</strong><p>Este item tem uma solicitação de ' + E(it.solicitacao.nome) + ' que também será removida.</p></div></div>'
+      : '';
+    LP.confirm({
+      title: 'Remover cadastro?',
+      body: '<p>O item <b>' + E(it.nome) + '</b> (<b>' + E(it.id) + '</b>) será excluído permanentemente do sistema. Use esta opção apenas para cadastros duplicados ou incorretos.</p>' + avisoSol,
+      ok: 'Remover',
+      danger: true,
+      onOk: function () {
+        LP.store.removerItem(it.id);
+        if (LP.editDraft && LP.editDraft.id === it.id) LP.editDraft = {};
+        LP.toast('Cadastro ' + it.id + ' removido.', 'info');
+        LP.go('#/secretaria/itens');
+      }
+    });
+  };
 
   /* ---------- Configurações (RF16, RF06) ---------- */
   LP.views.g_config = function () {
@@ -351,7 +518,15 @@
       }).join('') + '</ul>' +
       '<form class="add-row" data-form="add-criterio"><input name="novo" placeholder="Novo critério" maxlength="60"><button class="btn btn-ghost btn-sm" type="submit">' + I('plus', 16) + 'Adicionar</button></form>' +
       '<h2 class="card-title mt">Categorias</h2>' +
-      '<div class="cat-tags">' + LP.CATEGORIAS.map(function (k) { return '<span style="--tile:' + k.cor + ';--ink-tile:' + k.tinta + '">' + I('cat_' + k.id, 16) + k.nome + '</span>'; }).join('') + '</div>' +
+      '<p class="hint">Opções mostradas no cadastro e nos filtros do catálogo.</p>' +
+      '<ul class="editable">' + LP.categorias().map(function (k) {
+        return '<li><span><span class="cat-dot" style="--tile:' + k.cor + ';--ink-tile:' + k.tinta + '">' + I(LP.catIcon(k.id), 15) + '</span>' + E(k.nome) + '</span>' +
+          '<div class="editable-actions">' +
+          '<button type="button" class="icon-btn" data-action="edit-categoria" data-id="' + E(k.id) + '" aria-label="Editar ' + E(k.nome) + '">' + I('edit', 16) + '</button>' +
+          (k.id !== 'outros' ? '<button type="button" class="icon-btn" data-action="rm-categoria" data-id="' + E(k.id) + '" aria-label="Remover ' + E(k.nome) + '">' + I('x', 16) + '</button>' : '') +
+          '</div></li>';
+      }).join('') + '</ul>' +
+      '<form class="add-row" data-form="add-categoria"><input name="nova" placeholder="Nova categoria" maxlength="40"><button class="btn btn-ghost btn-sm" type="submit">' + I('plus', 16) + 'Adicionar</button></form>' +
       '</div></div>';
     return layout('config', 'Configurações', 'Regras do achados e perdidos do CI', content);
   };
@@ -381,5 +556,51 @@
     if (c.criterios.length <= 1) { LP.toast('Mantenha pelo menos um critério.', 'error'); return; }
     LP.store.salvarConfig({ criterios: c.criterios.filter(function (_, i) { return i !== Number(el.dataset.idx); }) });
     LP.render();
+  };
+
+  LP.forms['add-categoria'] = function (form) {
+    const res = LP.store.adicionarCategoria(form.nova.value);
+    if (!res.ok) { LP.toast(res.error, 'error'); return; }
+    LP.toast('Categoria adicionada.');
+    LP.render();
+  };
+
+  LP.actions['edit-categoria'] = function (el) {
+    const cat = LP.categorias().find(function (c) { return c.id === el.dataset.id; });
+    if (!cat) return;
+    LP.confirm({
+      title: 'Renomear categoria',
+      body: '<label class="field"><span>Nome da categoria <em>*</em></span><input name="nome" maxlength="40" value="' + E(cat.nome) + '" required></label>',
+      ok: 'Salvar',
+      onOk: function (box) {
+        const res = LP.store.renomearCategoria(cat.id, box.querySelector('[name=nome]').value);
+        if (!res.ok) { LP.toast(res.error, 'error'); return; }
+        LP.toast('Categoria atualizada.');
+        LP.render();
+      }
+    });
+  };
+
+  LP.actions['rm-categoria'] = function (el) {
+    const cat = LP.categorias().find(function (c) { return c.id === el.dataset.id; });
+    if (!cat) return;
+    const emUso = LP.store.state.itens.filter(function (i) { return i.categoria === cat.id; }).length;
+    function executar() {
+      const res = LP.store.removerCategoria(cat.id);
+      if (!res.ok) { LP.toast(res.error, 'error'); return; }
+      LP.toast(res.movidos ? 'Categoria removida. ' + res.movidos + (res.movidos === 1 ? ' item movido' : ' itens movidos') + ' para Outros.' : 'Categoria removida.', 'info');
+      LP.render();
+    }
+    if (emUso > 0) {
+      LP.confirm({
+        title: 'Remover categoria?',
+        body: '<p>Existem <b>' + emUso + '</b> ' + (emUso === 1 ? 'item cadastrado' : 'itens cadastrados') + ' em <b>' + E(cat.nome) + '</b>. Ao remover, ' + (emUso === 1 ? 'ele será movido' : 'eles serão movidos') + ' para <b>Outros</b>.</p>',
+        ok: 'Remover',
+        danger: true,
+        onOk: executar
+      });
+      return;
+    }
+    executar();
   };
 })(window.LP);

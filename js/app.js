@@ -18,6 +18,7 @@
     ['g', /^secretaria\/devolucao(?:\/([\w-]+))?$/, 'g_devolucao'],
     ['g', /^secretaria\/destinacao(?:\/([\w-]+))?$/, 'g_destinacao'],
     ['g', /^secretaria\/itens$/, 'g_itens'],
+    ['g', /^secretaria\/editar\/([\w-]+)$/, 'g_editar'],
     ['g', /^secretaria\/config$/, 'g_config']
   ];
 
