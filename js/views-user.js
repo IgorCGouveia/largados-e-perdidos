@@ -126,7 +126,7 @@
         '<h2>Entrar</h2>' +
         '<p class="hint">Use seu e-mail institucional da UFPB.</p>' +
         '<label class="field"><span>E-mail institucional</span>' +
-        '<input type="email" name="email" autocomplete="username" placeholder="nome@ufpb.br" value="' + E(LP.ui.ultimoEmail || '') + '" required></label>' +
+        '<input type="email" name="email" autocomplete="username" placeholder="nome@academico.ufpb.br" value="' + E(LP.ui.ultimoEmail || '') + '" required></label>' +
         '<label class="field"><span>Senha</span>' +
         '<div class="pw-wrap"><input type="password" name="senha" autocomplete="current-password" placeholder="Sua senha" required>' +
         '<button type="button" class="icon-btn pw-toggle" data-action="toggle-senha" aria-label="Mostrar senha" aria-pressed="false">' + I('eye', 18) + '</button></div></label>' +
