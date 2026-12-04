@@ -6,7 +6,7 @@
 
   /* No computador: menu lateral. No celular (até 860 px): cabeçalho no topo, abas embaixo
      e tabelas viram cartões (ver .table-cards no CSS). */
-  function layout(active, title, sub, content, actions, back) {
+  function layout(active, title, sub, content, actions, back, mobileTitle) {
     const st = LP.store.state, s = st.sessao;
     const pend = st.itens.filter(function (i) { return i.solicitacao && i.solicitacao.estado === 'pendente'; }).length;
     const aband = st.itens.filter(function (i) { return i.status === 'abandonado'; }).length;
@@ -14,13 +14,13 @@
       ['solicitacoes', 'Solicitações', 'inbox', pend],
       ['itens', 'Itens', 'list', 0],
       ['destinacao', 'Destinação', 'box', aband],
-      ['config', 'Configurações', 'gear', 0]
+      ['config', 'Configurações', 'gear', 0, 'Config.']
     ];
     const iniciais = s.nome.split(' ').map(function (p) { return p[0]; }).slice(0, 2).join('');
     const mhead = '<header class="m-header g-mhead">' +
       (back ? '<a class="icon-btn" href="' + back + '" aria-label="Voltar">' + I('back', 22) + '</a>'
         : '<a href="#/secretaria/solicitacoes" class="m-logo-link" aria-label="Início"><img class="m-logo" src="assets/mascote.webp" alt="" width="34" height="34"></a>') +
-      '<div class="m-title"><h1>' + title + '</h1><p>' + (sub || 'Secretaria · ' + E(s.nome)) + '</p></div>' +
+      '<div class="m-title"><h1>' + (mobileTitle || title) + '</h1><p>' + (sub || 'Secretaria · ' + E(s.nome)) + '</p></div>' +
       '<a class="icon-btn" href="#/catalogo" aria-label="Catálogo público" title="Catálogo público">' + I('search', 20) + '</a>' +
       '<button type="button" class="icon-btn" data-action="sair-gestor" aria-label="Sair" title="Sair">' + I('logout', 20) + '</button>' +
       '</header>';
@@ -28,7 +28,7 @@
       const on = n[0] === active;
       return '<a href="#/secretaria/' + n[0] + '" class="tab' + (on ? ' on' : '') + '"' + (on ? ' aria-current="page"' : '') + '>' +
         '<span class="tab-ic">' + I(n[2], 22) + (n[3] ? '<b class="badge" aria-label="' + n[3] + ' pendentes">' + n[3] + '</b>' : '') + '</span>' +
-        '<span>' + (n[0] === 'config' ? 'Ajustes' : n[1]) + '</span></a>';
+        '<span>' + (n[4] || n[1]) + '</span></a>';
     }).join('') + '</nav>';
     return '<div class="g-shell">' + mhead +
       '<aside class="g-side">' +
@@ -105,7 +105,7 @@
     const tip = '<div class="tip">' + I('info', 18) + '<p>Aprovar só confirma que o item está guardado e pode ser buscado. A conferência do dono acontece na entrega, em <b>Registrar devolução</b>.</p></div>';
 
     return layout('solicitacoes', 'Solicitações de retirada', 'Pedidos de retirada e reaproveitamento feitos pela comunidade', kpis + tabela + tip,
-      '<a class="btn btn-ghost g-desk-only" href="#/secretaria/itens">' + I('list', 18) + 'Ver todos os itens</a>');
+      '<a class="btn btn-ghost g-desk-only" href="#/secretaria/itens">' + I('list', 18) + 'Ver todos os itens</a>', '', 'Solicitações');
   };
 
   function kpi(icon, n, label, tone) {
@@ -360,15 +360,15 @@
       return '<button type="button" class="seg-btn' + (gui.filtroStatus === f[0] ? ' on' : '') + '" data-action="g-filtro" data-status="' + f[0] + '">' + f[1] + ' <b>' + f[2] + '</b></button>';
     }).join('') + '</div>';
     const filtrosSec = '<div class="g-filters-bar">' +
-      '<select class="g-filter-select" data-input="g-cat" aria-label="Filtrar por categoria"><option value="">Todas as categorias</option>' +
+      '<select class="g-filter-select" data-input="g-cat" aria-label="Filtrar por categoria"><option value="">Categoria: todas</option>' +
       LP.categorias().map(function (c) {
         return '<option value="' + E(c.id) + '"' + (gui.filtroCat === c.id ? ' selected' : '') + '>' + E(c.nome) + '</option>';
       }).join('') + '</select>' +
       '<select class="g-filter-select" data-input="g-periodo" aria-label="Filtrar por período">' +
-      [['', 'Qualquer período'], ['7', 'Últimos 7 dias'], ['30', 'Últimos 30 dias'], ['90', 'Últimos 90 dias'], ['180', 'Últimos 180 dias']].map(function (p) {
+      [['', 'Período: todos'], ['7', 'Últimos 7 dias'], ['30', 'Últimos 30 dias'], ['90', 'Últimos 90 dias'], ['180', 'Últimos 180 dias']].map(function (p) {
         return '<option value="' + p[0] + '"' + (gui.filtroPeriodo === p[0] ? ' selected' : '') + '>' + p[1] + '</option>';
       }).join('') + '</select>' +
-      '<label class="search search-sm">' + I('search', 18) + '<input type="search" placeholder="Buscar por nome, código ou local" value="' + E(gui.busca) + '" data-input="g-busca"></label>' +
+      '<label class="search search-sm">' + I('search', 18) + '<input type="search" placeholder="Buscar item ou código" value="' + E(gui.busca) + '" data-input="g-busca"></label>' +
       (temFiltro ? '<button type="button" class="link-btn" data-action="g-limpar-filtros">Limpar filtros</button>' : '') +
       '</div>';
     const table = '<div class="card"><div class="card-head">' + filtros + filtrosSec + '</div>' +
@@ -382,8 +382,8 @@
         if (i.status === 'solicitado' || i.status === 'disponivel') acoes.push('<a class="btn btn-ghost btn-sm" href="#/secretaria/devolucao/' + i.id + '">Devolver</a>');
         if (i.status === 'abandonado') acoes.push('<a class="btn btn-ghost btn-sm" href="#/secretaria/destinacao/' + i.id + '">Destinar</a>');
         if (i.status === 'devolvido' || i.status === 'destinado') acoes.push('<a class="btn btn-ghost btn-sm" href="#/secretaria/item/' + i.id + '">' + I('history', 15) + 'Histórico</a>');
-        acoes.push('<a class="btn btn-ghost btn-sm" href="#/secretaria/editar/' + i.id + '">' + I('edit', 15) + 'Editar</a>');
-        acoes.push('<button type="button" class="btn btn-ghost btn-sm btn-danger-ghost" data-action="remover-item" data-id="' + i.id + '">' + I('trash', 15) + 'Remover</button>');
+        acoes.push('<a class="icon-btn icon-btn-box" href="#/secretaria/editar/' + i.id + '" title="Editar ' + E(i.id) + '" aria-label="Editar ' + E(i.nome) + '">' + I('edit', 16) + '</a>');
+        acoes.push('<button type="button" class="icon-btn icon-btn-box btn-danger-ghost" data-action="remover-item" data-id="' + i.id + '" title="Remover ' + E(i.id) + '" aria-label="Remover ' + E(i.nome) + '">' + I('trash', 16) + '</button>');
         return '<tr><td class="td-full"><a class="cell-link" href="#/secretaria/item/' + i.id + '">' + itemCell(i) + '</a></td><td data-label="Status">' + LP.statusChip(i.status) + '</td><td data-label="Local" class="td-wrap">' + E(i.local) + '</td><td data-label="Entrada">' + LP.fmt.data(i.entrada) + '</td><td data-label="Data limite">' + limite + '</td><td class="ta-r td-full"><div class="row-actions">' + acoes.join('') + '</div></td></tr>';
       }).join('') +
       (itens.length ? '' : '<tr><td colspan="6" class="muted ta-c td-full">Nenhum item com esses filtros.</td></tr>') +

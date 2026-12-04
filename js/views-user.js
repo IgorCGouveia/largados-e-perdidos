@@ -34,13 +34,29 @@
   function header(title, opts) {
     opts = opts || {};
     const s = LP.store.state.sessao;
-    return '<header class="m-header' + (opts.dark ? ' m-header-dark' : '') + '">' +
+    const navLinks = [
+      ['catalogo', 'Achados'],
+      ['abandonados', 'Abandonados'],
+      ['perfil', 'Perfil']
+    ];
+    const deskNav = opts.back ? ''
+      : '<a href="#/catalogo" class="d-brand" aria-label="Início"><img src="assets/mascote.webp" alt="" width="36" height="36"><span>Largados <b>&amp; Perdidos</b></span></a>' +
+        '<nav class="d-nav" aria-label="Navegação principal">' + navLinks.map(function (n) {
+          const on = opts.nav === n[0];
+          return '<a href="#/' + n[0] + '" class="d-link' + (on ? ' on' : '') + '"' + (on ? ' aria-current="page"' : '') + '>' + n[1] + '</a>';
+        }).join('') + '</nav>';
+    const deskCta = opts.back ? ''
+      : '<a class="btn btn-lime btn-sm d-cta' + (opts.nav === 'cadastrar' ? ' on' : '') + '" href="#/cadastrar">' + I('plus', 15) + 'Cadastrar</a>';
+    return '<header class="m-header' + (opts.dark ? ' m-header-dark' : '') + (opts.back ? ' m-header-back' : '') + '">' +
       (opts.back ? '<a class="icon-btn" href="' + opts.back + '" aria-label="Voltar">' + I('back', 22) + '</a>' : '<a href="#/catalogo" class="m-logo-link" aria-label="Início"><img class="m-logo" src="assets/mascote.webp" alt="" width="34" height="34"></a>') +
       '<div class="m-title"><h1>' + title + '</h1>' + (opts.sub ? '<p>' + opts.sub + '</p>' : '') + '</div>' +
-      (opts.right || '') +
-      (s && s.perfil === 'gestor' ? '<a class="btn btn-lime btn-sm" href="#/secretaria/solicitacoes">' + I('shield', 16) + 'Secretaria</a>' : '') +
-      (s && s.perfil === 'usuario' ? '<button type="button" class="btn btn-lime btn-sm btn-header-logout" data-action="sair" aria-label="Sair da conta" title="Sair">' + I('logout', 16) + '<span class="btn-header-label">Sair</span></button>' : '') +
-      '</header>';
+      deskNav +
+      '<div class="header-actions">' +
+      deskCta +
+      (opts.right || (!s ? '<a class="btn btn-header-ghost btn-sm" href="#/login">Entrar</a>' : '')) +
+      (s && s.perfil === 'gestor' ? '<a class="btn btn-header-ghost btn-sm" href="#/secretaria/solicitacoes">' + I('shield', 16) + 'Secretaria</a>' : '') +
+      (s && s.perfil === 'usuario' ? '<button type="button" class="btn btn-header-ghost btn-sm btn-header-logout" data-action="sair" aria-label="Sair da conta" title="Sair">' + I('logout', 16) + '<span class="btn-header-label">Sair</span></button>' : '') +
+      '</div></header>';
   }
 
   function tabbar(active) {
@@ -75,12 +91,13 @@
 
   function itemCard(it) {
     const c = LP.categoria(it.categoria);
+    const rel = LP.fmt.relativo(it.achadoEm);
     return '<a class="item-card" href="#/item/' + it.id + '">' + LP.thumb(it, 'md') +
       '<div class="item-card-body">' +
       '<div class="item-card-top"><div class="item-card-kicker">' + (LP.ui.mostrarCodigo ? '<span class="item-code">' + E(it.id) + '</span>' : '') + '<span class="cat-label" style="--ink-tile:' + c.tinta + '">' + E(c.nome) + '</span></div>' + LP.statusChip(it.status) + '</div>' +
       '<h3>' + E(it.nome) + '</h3>' +
       '<p class="meta">' + I('pin', 14) + E(it.local) + '</p>' +
-      '<p class="meta">' + I('calendar', 14) + 'Achado ' + LP.fmt.relativo(it.achadoEm) + '</p>' +
+      '<p class="meta' + (rel === 'hoje' ? ' meta-today' : '') + '">' + I('calendar', 14) + 'Achado ' + rel + '</p>' +
       '</div></a>';
   }
 
@@ -98,7 +115,8 @@
         '<p class="hint">Não encontramos uma conta para <b>' + E(novo) + '</b>. Complete seus dados para criar.</p>' +
         '<label class="field"><span>Nome completo</span><input name="nome" autocomplete="name" value="' + E(nomeDoEmail(novo)) + '" required></label>' +
         '<label class="field"><span>Matrícula</span><input name="matricula" inputmode="numeric" autocomplete="off" placeholder="Ex.: 20240012345" required></label>' +
-        '<label class="field"><span>Crie uma senha</span><input type="password" name="senha" autocomplete="new-password" minlength="6" placeholder="Mínimo de 6 caracteres" required></label>' +
+        '<label class="field"><span>Crie uma senha</span><div class="pw-wrap"><input type="password" name="senha" autocomplete="new-password" minlength="6" placeholder="Mínimo de 6 caracteres" required>' +
+        '<button type="button" class="icon-btn pw-toggle" data-action="toggle-senha" aria-label="Mostrar senha" aria-pressed="false">' + I('eye', 18) + '</button></div></label>' +
         '<p class="hint">Usamos nome e matrícula só para registrar quem cadastrou, pediu ou retirou um item.</p>' +
         '<p class="form-error" data-error hidden></p>' +
         '<button class="btn btn-primary btn-block" type="submit">Criar conta e entrar</button>' +
@@ -110,19 +128,21 @@
         '<label class="field"><span>E-mail institucional</span>' +
         '<input type="email" name="email" autocomplete="username" placeholder="nome@ufpb.br" value="' + E(LP.ui.ultimoEmail || '') + '" required></label>' +
         '<label class="field"><span>Senha</span>' +
-        '<input type="password" name="senha" autocomplete="current-password" required></label>' +
+        '<div class="pw-wrap"><input type="password" name="senha" autocomplete="current-password" placeholder="Sua senha" required>' +
+        '<button type="button" class="icon-btn pw-toggle" data-action="toggle-senha" aria-label="Mostrar senha" aria-pressed="false">' + I('eye', 18) + '</button></div></label>' +
         '<p class="form-error" data-error hidden></p>' +
         '<button class="btn btn-primary btn-block" type="submit">Entrar</button>' +
         '<p class="hint center-text">Primeiro acesso? Digite seu e-mail e uma senha nova para criar a conta.</p>' +
         '</form>';
     return '<div class="m-screen login">' +
       '<div class="login-hero">' +
-      '<img src="assets/mascote.webp" alt="Mascote: crocodilo detetive com lupa" width="140" height="140">' +
+      '<div class="login-emblem"><img src="assets/mascote.webp" alt="Mascote: jacaré detetive com lupa" width="144" height="144"></div>' +
       '<h1>Largados<br><span>&amp; Perdidos</span></h1>' +
       '<p class="tagline">Achados e perdidos do Centro de Informática</p>' +
-      '</div>' + card +
+      '<p class="brand-motto">Achou, registrou, devolveu. Sem crocodilagem.</p>' +
+      '</div><div class="login-right">' + card +
       '<a class="login-public" href="#/catalogo">Ver o catálogo sem entrar ' + I('chevron', 16) + '</a>' +
-      '</div>';
+      '</div></div>';
   };
 
   LP.forms = LP.forms || {};
@@ -161,6 +181,16 @@
     depoisDeEntrar(LP.store.criarConta({ email: LP.ui.novaConta, nome: nome, matricula: mat, senha: senha }));
   };
   LP.actions['voltar-login'] = function () { LP.ui.novaConta = null; LP.render(); };
+  LP.actions['toggle-senha'] = function (el) {
+    const wrap = el.closest('.pw-wrap');
+    const inp = wrap && wrap.querySelector('input');
+    if (!inp) return;
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    el.setAttribute('aria-pressed', show ? 'true' : 'false');
+    el.setAttribute('aria-label', show ? 'Ocultar senha' : 'Mostrar senha');
+    el.innerHTML = I(show ? 'eyeOff' : 'eye', 18);
+  };
 
   /* ---------- 2 · Catálogo de achados (RF07, RF08, RF09) ---------- */
   function filtrar() {
@@ -200,12 +230,16 @@
     const ativos = (ui.local ? 1 : 0) + (ui.periodo ? 1 : 0);
     const chips = [['', 'Todos']].concat(LP.categorias().map(function (c) { return [c.id, c.nome]; }));
     const body = header('Achados no CI', {
+      nav: 'catalogo',
       sub: s ? 'Olá, ' + E(s.nome.split(' ')[0]) + '!' : 'Catálogo público',
-      right: s ? '' : '<a class="btn btn-lime btn-sm" href="#/login">Entrar</a>'
+      right: s ? '' : '<a class="btn btn-header-ghost btn-sm" href="#/login">Entrar</a>'
     }) +
       '<div class="m-body">' +
+      '<div class="page-head"><div><h2>Achados no CI</h2><p>' +
+      (s ? 'Olá, ' + E(s.nome.split(' ')[0]) + '! Confira o que foi encontrado no centro.' : 'Consulte o que foi encontrado no Centro de Informática.') +
+      '</p></div></div>' +
       '<div class="search-row">' +
-      '<label class="search">' + I('search', 20) + '<input type="search" placeholder="Buscar: garrafa, carregador, mochila…" value="' + E(ui.q) + '" data-input="q" aria-label="Buscar itens"></label>' +
+      '<label class="search">' + I('search', 20) + '<input type="search" placeholder="Buscar item ou local…" value="' + E(ui.q) + '" data-input="q" aria-label="Buscar itens"></label>' +
       '<button type="button" class="icon-btn filter-btn' + (ui.filtrosAbertos || ativos ? ' on' : '') + '" data-action="toggle-filtros" aria-label="Filtros" aria-expanded="' + ui.filtrosAbertos + '">' + I('filter', 20) +
       (ativos ? '<span class="dot">' + ativos + '</span>' : '') + '</button>' +
       '</div>' +
@@ -218,9 +252,9 @@
       }).join('') + '</select></label>' +
       '<label class="filter-toggle"><input type="checkbox" data-input="mostrar-codigo"' + (ui.mostrarCodigo ? ' checked' : '') + '><span>Mostrar código do item nos cartões</span></label>' +
       '</div>' +
-      '<div class="chip-scroll" role="tablist" aria-label="Categorias">' + chips.map(function (c) {
+      '<div class="chip-scroll-wrap"><div class="chip-scroll" role="tablist" aria-label="Categorias">' + chips.map(function (c) {
         return '<button type="button" role="tab" class="cat-chip' + (ui.cat === c[0] ? ' on' : '') + '" aria-selected="' + (ui.cat === c[0]) + '" data-action="set-cat" data-cat="' + E(c[0]) + '">' + E(c[1]) + '</button>';
-      }).join('') + '</div>' +
+      }).join('') + '</div></div>' +
       '<div data-region="lista">' + catalogoLista() + '</div>' +
       '</div>';
     return screen(body, { tabs: 'catalogo' });
@@ -276,9 +310,18 @@
       footer = '<button class="btn btn-ghost btn-block" type="button" data-action="cancelar-solicitacao" data-id="' + it.id + '">Cancelar solicitação</button>';
     }
 
+    const howBlock = it.status === 'disponivel'
+      ? '<div class="how"><h3>Como funciona a retirada</h3><ol>' +
+        '<li><b>Solicite</b> aqui pelo site. O item fica reservado como “Solicitado”.</li>' +
+        '<li><b>Vá à secretaria</b> no horário: ' + E(st.config.horario.toLowerCase()) + '.</li>' +
+        '<li><b>Comprove</b> que é seu: documento, nome no item ou um detalhe que só o dono conhece.</li></ol></div>'
+      : '';
+
     const body = header(E(it.id), { back: voltar, sub: E(c.nome) }) +
       '<div class="m-body detail">' +
-      LP.thumb(it, 'lg') +
+      '<div class="detail-layout">' +
+      '<div class="detail-media">' + LP.thumb(it, 'lg') + '</div>' +
+      '<div class="detail-info">' +
       '<div class="detail-head"><h2>' + E(it.nome) + '</h2>' + LP.statusChip(it.status) + '</div>' +
       aviso +
       '<p class="detail-desc">' + E(it.descricao) + '</p>' +
@@ -290,11 +333,9 @@
         ? '<div><dt>' + I('alert', 18) + 'Prazo</dt><dd>Venceu em ' + LP.fmt.data(LP.dataLimite(it)) + '</dd></div>'
         : '<div><dt>' + I('clock', 18) + 'Fica guardado até</dt><dd>' + LP.fmt.data(LP.dataLimite(it)) + (dias <= 7 && dias >= 0 ? ' <span class="chip st-old">' + (dias === 0 ? 'vence hoje' : dias + ' dias') + '</span>' : '') + '</dd></div>') +
       '</dl>' +
-      (it.status === 'disponivel' ? '<div class="how"><h3>Como funciona a retirada</h3><ol>' +
-        '<li><b>Solicite</b> aqui pelo site. O item fica reservado como “Solicitado”.</li>' +
-        '<li><b>Vá à secretaria</b> no horário: ' + E(st.config.horario.toLowerCase()) + '.</li>' +
-        '<li><b>Comprove</b> que é seu: documento, nome no item ou um detalhe que só o dono conhece.</li></ol></div>' : '') +
-      '</div>';
+      (footer ? '<div class="detail-cta-desk">' + footer + '</div>' : '') +
+      howBlock +
+      '</div></div></div>';
     return screen(body, { footer: footer });
   };
 
@@ -342,7 +383,7 @@
   LP.draft = LP.draft || {};
   LP.views.cadastrar = function () {
     if (!LP.store.state.sessao) {
-      return screen(header('Cadastrar item') + '<div class="m-body"><div class="empty">' +
+      return screen(header('Cadastrar item', { nav: 'cadastrar' }) + '<div class="m-body"><div class="empty">' +
         '<img src="assets/mascote.webp" alt="" width="110" height="110"><h3>Achou algo no CI?</h3>' +
         '<p>Entre com seu e-mail institucional para cadastrar. Assim a secretaria sabe quem trouxe o item.</p>' +
         '<a class="btn btn-primary" href="#/login" data-action="login-then" data-next="#/cadastrar">Entrar para cadastrar</a></div></div>', { tabs: 'cadastrar' });
@@ -350,8 +391,9 @@
     const d = LP.draft;
     const hoje = new Date(); const tz = hoje.getTimezoneOffset() * 60000;
     const agora = new Date(hoje - tz).toISOString().slice(0, 16);
-    const body = header('Cadastrar item achado', { sub: 'Leva menos de 1 minuto' }) +
+    const body = header('Cadastrar item achado', { nav: 'cadastrar', sub: 'Leva menos de 1 minuto' }) +
       '<form class="m-body form" data-form="cadastrar" novalidate>' +
+      '<div class="page-head"><div><h2>Cadastrar item achado</h2><p>Preencha os detalhes para ajudar o dono a reconhecer.</p></div></div>' +
       (d.foto
         ? '<div class="photo-preview">' +
           '<button type="button" class="photo-preview-frame" data-action="abrir-foto" data-src="' + E(d.foto) + '" data-title="' + E(d.nome || 'Pré-visualização da foto') + '" aria-label="Ampliar pré-visualização da foto">' +
@@ -517,8 +559,9 @@
         (i.status === 'solicitado' && i.solicitacao && i.solicitacao.statusOrigem === 'abandonado');
     }).sort(function (a, b) { return new Date(b.abandonadoEm || b.entrada) - new Date(a.abandonadoEm || a.entrada); });
     const doados = st.itens.filter(function (i) { return i.status === 'destinado'; }).length;
-    const body = header('Abandonados', { sub: 'Prazo de ' + st.config.prazoDias + ' dias vencido' }) +
+    const body = header('Abandonados', { nav: 'abandonados', sub: 'Prazo de ' + st.config.prazoDias + ' dias vencido' }) +
       '<div class="m-body">' +
+      '<div class="page-head"><div><h2>Itens abandonados</h2><p>Objetos com prazo de ' + st.config.prazoDias + ' dias vencido na secretaria.</p></div></div>' +
       '<div class="banner">' +
       '<div><strong>Ninguém veio buscar.</strong><p>Depois de ' + st.config.prazoDias + ' dias na secretaria, o item vem para cá. Itens em bom estado podem ser reaproveitados pela comunidade antes da doação.</p></div>' +
       '<div class="banner-stats"><span><b>' + itens.length + '</b> aguardando destino</span><span><b>' + doados + '</b> já destinados</span></div>' +
@@ -529,7 +572,7 @@
         return '<a class="item-card" href="#/item/' + it.id + '">' + LP.thumb(it, 'md') +
           '<div class="item-card-body"><div class="item-card-top"><div class="item-card-kicker">' + (LP.ui.mostrarCodigo ? '<span class="item-code">' + E(it.id) + '</span>' : '') + '<span class="cat-label" style="--ink-tile:' + c.tinta + '">' + E(c.nome) + '</span></div>' + LP.statusChip(it.status) + '</div>' +
           '<h3>' + E(it.nome) + '</h3>' +
-          '<p class="meta">' + I('alert', 14) + 'Venceu em ' + LP.fmt.data(LP.dataLimite(it)) + '</p>' +
+          '<p class="meta meta-expired">' + I('alert', 14) + 'Venceu em ' + LP.fmt.data(LP.dataLimite(it)) + '</p>' +
           (minha ? '<p class="meta meta-ok">' + I('check', 14) + 'Você solicitou o reaproveitamento</p>' : '<p class="meta">' + I('pin', 14) + E(it.local) + '</p>') +
           '</div></a>';
       }).join('') + '</div>'
@@ -542,7 +585,7 @@
   LP.views.perfil = function () {
     const st = LP.store.state, s = st.sessao;
     if (!s) {
-      return screen(header('Perfil') + '<div class="m-body"><div class="empty"><img src="assets/mascote.webp" alt="" width="110" height="110">' +
+      return screen(header('Perfil', { nav: 'perfil' }) + '<div class="m-body"><div class="empty"><img src="assets/mascote.webp" alt="" width="110" height="110">' +
         '<h3>Você não entrou</h3><p>Entre para acompanhar suas solicitações e os itens que cadastrou.</p>' +
         '<a class="btn btn-primary" href="#/login">Entrar</a></div></div>', { tabs: 'perfil' });
     }
@@ -563,8 +606,9 @@
     function linha(i, extra) {
       return '<a class="row-link" href="#/item/' + i.id + '">' + LP.thumb(i, 'sm') + '<div><strong>' + E(i.nome) + '</strong><span>' + extra + '</span></div>' + LP.statusChip(i.status) + '</a>';
     }
-    const body = header('Perfil') +
+    const body = header('Perfil', { nav: 'perfil' }) +
       '<div class="m-body">' +
+      '<div class="page-head"><div><h2>Meu perfil</h2><p>Acompanhe suas solicitações e os itens que cadastrou.</p></div></div>' +
       '<div class="profile-card"><div class="avatar">' + E(s.nome.split(' ').map(function (p) { return p[0]; }).slice(0, 2).join('')) + '</div>' +
       '<div><strong>' + E(s.nome) + '</strong><span>' + E(s.email) + '</span><span>Matrícula ' + E(s.matricula) + '</span></div></div>' +
       '<h3 class="section-title">Minhas solicitações</h3>' +
