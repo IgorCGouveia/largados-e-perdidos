@@ -260,12 +260,8 @@ body[data-mode="u"] { background: var(--g-900); }
 .center-text { text-align: center; }
 .m-logo-link { display: block; border-radius: 50%; }
 .login-hero { text-align: center; padding: 18px 20px 22px; color: #fff; display: grid; justify-items: center; }
-.login-emblem {
-  border-radius: 50%; padding: 4px;
-  background: rgba(184, 242, 95, .18);
-  box-shadow: 0 0 0 1px rgba(184, 242, 95, .3), 0 18px 36px rgba(0, 0, 0, .35);
-}
-.login-emblem img { border-radius: 50%; }
+.login-emblem { display: grid; place-items: center; }
+.login-emblem img { filter: drop-shadow(0 14px 28px rgba(0, 0, 0, .35)); }
 .login-hero h1 { font-size: 32px; font-weight: 800; margin-top: 12px; line-height: 1.02; }
 .login-hero h1 span { color: var(--lime); }
 .tagline { margin-top: 8px; font-size: 14px; color: rgba(255, 255, 255, .8); }
