@@ -254,10 +254,7 @@ body[data-mode="u"] { background: var(--g-900); }
 
 /* login */
 .login {
-  background:
-    radial-gradient(circle at 50% 18%, rgba(184, 242, 95, .15) 0%, rgba(184, 242, 95, 0) 42%),
-    repeating-conic-gradient(from 0deg at 50% 18%, rgba(184, 242, 95, .035) 0deg 10deg, transparent 10deg 22deg),
-    linear-gradient(165deg, #173A24 0%, #0E2317 100%);
+  background: var(--g-900);
   overflow-y: auto; padding: 12px 0 24px;
 }
 .center-text { text-align: center; }
@@ -736,10 +733,7 @@ body[data-mode="u"] { background: var(--g-900); }
   .m-screen.login {
     grid-template-columns: minmax(0, 440px) 440px; grid-template-rows: auto;
     align-content: center; align-items: center; justify-content: center; gap: 64px; padding: 40px;
-    background:
-      radial-gradient(circle at 28% 50%, rgba(184, 242, 95, .14) 0%, rgba(184, 242, 95, 0) 44%),
-      repeating-conic-gradient(from 0deg at 28% 50%, rgba(184, 242, 95, .035) 0deg 10deg, transparent 10deg 22deg),
-      linear-gradient(155deg, #173A24 0%, #0E2317 100%);
+    background: var(--g-900);
   }
   .login-hero { grid-row: auto; text-align: left; justify-items: start; padding: 0; }
   .login-hero h1 { font-size: 52px; }

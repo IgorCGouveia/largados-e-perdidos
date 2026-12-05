@@ -139,7 +139,6 @@
       '<div class="login-emblem"><img src="assets/mascote.webp" alt="Mascote: jacaré detetive com lupa" width="144" height="144"></div>' +
       '<h1>Largados<br><span>&amp; Perdidos</span></h1>' +
       '<p class="tagline">Achados e perdidos do Centro de Informática</p>' +
-      '<p class="brand-motto">Achou, registrou, devolveu. Sem crocodilagem.</p>' +
       '</div><div class="login-right">' + card +
       '<a class="login-public" href="#/catalogo">Ver o catálogo sem entrar ' + I('chevron', 16) + '</a>' +
       '</div></div>';
