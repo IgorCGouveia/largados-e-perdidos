@@ -35,15 +35,16 @@
     opts = opts || {};
     const s = LP.store.state.sessao;
     const navLinks = [
-      ['catalogo', 'Achados'],
-      ['abandonados', 'Abandonados'],
-      ['perfil', 'Perfil']
+      ['catalogo', 'Achados', 'search'],
+      ['abandonados', 'Abandonados', 'box'],
+      ['perfil', 'Perfil', 'user']
     ];
     const deskNav = opts.back ? ''
       : '<a href="#/catalogo" class="d-brand" aria-label="Início"><img src="assets/mascote.webp" alt="" width="36" height="36"><span>Largados <b>&amp; Perdidos</b></span></a>' +
         '<nav class="d-nav" aria-label="Navegação principal">' + navLinks.map(function (n) {
           const on = opts.nav === n[0];
-          return '<a href="#/' + n[0] + '" class="d-link' + (on ? ' on' : '') + '"' + (on ? ' aria-current="page"' : '') + '>' + n[1] + '</a>';
+          return '<a href="#/' + n[0] + '" class="d-link' + (on ? ' on' : '') + '"' + (on ? ' aria-current="page"' : '') + '>' +
+            '<span class="d-ic">' + I(n[2], 18) + '</span><span>' + n[1] + '</span></a>';
         }).join('') + '</nav>';
     const deskCta = opts.back ? ''
       : '<a class="btn btn-lime btn-sm d-cta' + (opts.nav === 'cadastrar' ? ' on' : '') + '" href="#/cadastrar">' + I('plus', 15) + 'Cadastrar</a>';
